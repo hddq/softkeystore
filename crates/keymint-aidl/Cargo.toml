@@ -1,0 +1,15 @@
+[package]
+name = "keymint-aidl"
+description = "Rust bindings for the frozen KeyMint V5 and SecureClock V1 AIDL interfaces"
+edition.workspace = true
+license = "Apache-2.0"
+version.workspace = true
+
+[dependencies]
+binder.workspace = true
+async-trait = "0.1"
+zerocopy = { version = "0.8", features = ["derive"] }
+
+[features]
+default = ["std"]
+std = []

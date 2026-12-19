@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/keymint-aidl", "crates/sks-keystore"]
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-or-later"
+version = "0.1.0"
+
+[workspace.dependencies]
+binder = { package = "android-binder", path = "third_party/binder" }
+keymint-aidl = { path = "crates/keymint-aidl" }
+libc = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

@@ -1,0 +1,28 @@
+[package]
+name = "android-binder"
+version = "0.1.1"
+edition = "2021"
+description = "Safe bindings to Android Binder, restricted to the NDK"
+license = "Apache-2.0"
+
+[lib]
+name = "binder"
+
+[features]
+# Mirrors the `libbinder_rs` features in Android.bp (minus
+# android_ndk_compat_symbols, whose shim is not an NDK API).
+default = ["std", "kernel_ipc"]
+std = []
+kernel_ipc = []
+
+[dependencies]
+binder-ndk-sys = { package = "android-binder-ndk-sys", version = "0.1", path = "./sys" }
+downcast-rs = "2.0.1"
+libc = "0.2.159"
+zerocopy = { version = "0.8.25", features = ["alloc"] }
+static_assertions = "1.1"
+log = "0.4"
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ["cfg(android_vendor)", "cfg(android_ndk)", "cfg(android_vndk)", "cfg(trusty)", "cfg(single_threaded)"]
