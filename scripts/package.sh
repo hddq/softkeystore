@@ -4,6 +4,8 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$ROOT/out}
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
 REL=$ROOT/target/aarch64-linux-android/release
 cd "$ROOT"
 COUNT=$(git rev-list --count HEAD)
