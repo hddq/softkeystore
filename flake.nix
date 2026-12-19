@@ -41,6 +41,7 @@
           android.androidsdk
           pkgs.llvmPackages.libclang
           pkgs.git
+          pkgs.zip
         ];
         ANDROID_HOME = sdk;
         ANDROID_NDK_HOME = "${sdk}/ndk/30.0.16248370";

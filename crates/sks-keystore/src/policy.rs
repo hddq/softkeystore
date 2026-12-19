@@ -12,8 +12,10 @@ use sks_ta::{Identity, IDENTITY_LEN};
 /// State lives with keystore2's own data, so it has keystore2's SELinux label.
 pub const STATE_DIR: &str = "/data/misc/keystore/softkeystore";
 const IDENTITY_FILE: &str = "/data/misc/keystore/softkeystore/identity";
-/// Development config: app uids, one per line. (The companion app will own this.)
-const UIDS_FILE: &str = "/data/misc/keystore/softkeystore/uids";
+/// App ids (uid % 100000, so every Android user), one per line. The module's
+/// watcher writes it from the package names in `packages` (keystore2 itself
+/// cannot read packages.list).
+const UIDS_FILE: &str = "/data/misc/keystore/softkeystore/appids";
 
 /// Prefix on every blob the software KeyMint hands to keystore2. keystore2
 /// stores blobs opaquely, so later operations on a key can be routed by it.
@@ -82,7 +84,7 @@ pub fn uid_enabled(uid: u32) -> bool {
             .collect();
         cache.mtime = mtime;
     }
-    cache.uids.contains(&uid)
+    cache.uids.contains(&(uid % 100_000))
 }
 
 /// Loads the identity, creating a fresh one on first use.

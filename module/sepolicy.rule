@@ -1,0 +1,7 @@
+# The injector runs as root in the root manager's domain, attaches to
+# keystore2 with ptrace and passes it the library's fd over a unix socket
+# that keystore2 itself creates; keystore2 then maps and executes it.
+allow crash_dump keystore process *
+allow keystore magisk fd use
+allow keystore self unix_dgram_socket { create bind read write recvfrom getopt setopt }
+allow keystore { system_file adb_data_file } file { read open getattr map execute }

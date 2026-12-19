@@ -26,11 +26,19 @@ nix develop
 ./scripts/build.sh arm64-v8a -p sks-keystore
 ```
 
+## Installing
+
+Flash `out/softkeystore-*.zip` (`./scripts/package.sh`, or the CI artifact) with
+Magisk and reboot. List package names, one per line, in
+`/data/adb/softkeystore/packages`; their new keys are created in the software
+KeyMint from then on (changes apply within about 2 seconds).
+
+The identity that protects all software keys is
+`/data/misc/keystore/softkeystore/identity`. Back it up. Removing or disabling
+the module while apps hold software keys makes those keys unreadable.
+
 ## Development on a phone
 
 `scripts/dev-inject.sh <adb-serial>` restarts keystore2 and loads the freshly
 built library into it. Nothing is installed persistently; a reboot undoes it.
-It currently borrows TEESimulator's `inject` binary from `.dev/` (not committed).
 
-Development config: `scripts/dev-set-uids.sh <uid>...` (run on the phone) lists
-the app uids whose new keys go to the software KeyMint.

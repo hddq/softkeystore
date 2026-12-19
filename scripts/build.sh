@@ -10,8 +10,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 API=31
 case $ABI in
   arm64-v8a) T=aarch64-linux-android ;;
-  x86_64) T=x86_64-linux-android ;;
-  *) echo "unknown ABI $ABI" >&2; exit 1 ;;
+  *) echo "unsupported ABI $ABI (arm64-v8a only)" >&2; exit 1 ;;
 esac
 U=$(echo "$T" | tr '[:lower:]-' '[:upper:]_')   # AARCH64_LINUX_ANDROID
 L=$(echo "$T" | tr '-' '_')                      # aarch64_linux_android
@@ -45,3 +44,16 @@ export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$ROOT=/sks --remap-path-pre
 
 cd "$ROOT"
 cargo build --target "$T" --release "$@"
+
+# The injector (C++, vendored from TEESimulator, with LSPlt).
+OUT=$ROOT/target/$T/release
+INJ=$ROOT/third_party/teesim-injector
+LSP=$ROOT/third_party/lsplt
+"$ROOT/scripts/ndk-clang++.sh" -std=c++20 -O2 -fPIE -pie -Wall \
+  -ffile-prefix-map="$ROOT"=/sks -ffile-prefix-map="$ANDROID_NDK_HOME"=/ndk \
+  -Wl,--build-id=none -static-libstdc++ \
+  -I"$INJ/include" -I"$LSP/include" -I"$LSP" \
+  "$INJ/main.cpp" "$INJ/utils.cpp" "$INJ/log.cpp" "$LSP/lsplt.cc" "$LSP/elf_util.cc" \
+  -llog -o "$OUT/sks-inject"
+"$BIN/llvm-strip" "$OUT/sks-inject"
+echo "built $OUT/libsks_keystore.so $OUT/sks-inject"
