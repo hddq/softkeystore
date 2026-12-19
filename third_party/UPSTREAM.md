@@ -7,6 +7,8 @@ All taken from the `android17-release` branch.
 | `binder/` | platform/frameworks/native `libs/binder/rust` | ae266dcb706d083868578cfedce381ef44488a07 | Apache-2.0 |
 | `aidl/keymint-V5` | platform/hardware/interfaces `security/keymint/aidl/aidl_api/android.hardware.security.keymint/5` (frozen) | 0162af698935100a590b7359581ac8b1b80693e5 | Apache-2.0 |
 | `aidl/secureclock-V1` | platform/hardware/interfaces `security/secureclock/aidl/aidl_api/android.hardware.security.secureclock/1` (frozen) | 0162af698935100a590b7359581ac8b1b80693e5 | Apache-2.0 |
+| `aidl/rkp-V3` | platform/hardware/interfaces `security/rkp/aidl/aidl_api/android.hardware.security.rkp/3` (frozen) | 0162af698935100a590b7359581ac8b1b80693e5 | Apache-2.0 |
+| `aidl/sharedsecret-V1` | platform/hardware/interfaces `security/sharedsecret/aidl/aidl_api/android.hardware.security.sharedsecret/1` (frozen) | 0162af698935100a590b7359581ac8b1b80693e5 | Apache-2.0 |
 | `keymint/` | platform/system/keymint (android17-release): common, derive, wire, ta, boringssl | cfeefc94bf8c4f19d19dca193d376a1fc05e8e3e | Apache-2.0 |
 | `boringssl/include` | boringssl (headers only; the library is the device's own `libcrypto.so`) | 922245af6eda11b3f101ab5f542093eb5e7d1a74 | see `boringssl/LICENSE` |
 | `teesim-injector/` | JingMatrix/TEESimulator `injector/` (main.cpp, utils.cpp, include/) | 83f75fceda18c771052a8066723881c8dab955b6 | GPL-3.0 |
