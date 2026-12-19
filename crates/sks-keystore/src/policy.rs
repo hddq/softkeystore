@@ -99,8 +99,11 @@ pub fn load_or_create_identity() -> Result<Identity, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             std::fs::create_dir_all(STATE_DIR).map_err(|e| format!("{STATE_DIR}: {e}"))?;
             let id = Identity::generate().map_err(|e| format!("generate identity: {e}"))?;
-            // Write-then-rename so a crash never leaves a truncated identity.
-            let tmp = format!("{IDENTITY_FILE}.tmp");
+            // Write a temporary file, then link() it into place: never a
+            // truncated identity, and never one that replaces an identity the
+            // `softkeystore` command created at the same moment.
+            let tmp = format!("{IDENTITY_FILE}.tmp{}", std::process::id());
+            let _ = std::fs::remove_file(&tmp);
             {
                 use std::io::Write;
                 let mut f = std::fs::OpenOptions::new()
@@ -112,8 +115,13 @@ pub fn load_or_create_identity() -> Result<Identity, String> {
                     .map_err(|e| format!("{tmp}: {e}"))?;
                 f.write_all(&id.to_bytes()).and_then(|_| f.sync_all()).map_err(|e| format!("{tmp}: {e}"))?;
             }
-            std::fs::rename(&tmp, IDENTITY_FILE).map_err(|e| format!("{IDENTITY_FILE}: {e}"))?;
-            Ok(id)
+            let linked = std::fs::hard_link(&tmp, IDENTITY_FILE);
+            let _ = std::fs::remove_file(&tmp);
+            match linked {
+                Ok(()) => Ok(id),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => load_or_create_identity(),
+                Err(e) => Err(format!("{IDENTITY_FILE}: {e}")),
+            }
         }
         Err(e) => Err(format!("{IDENTITY_FILE}: {e}")),
     }

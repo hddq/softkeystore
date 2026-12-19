@@ -1,6 +1,7 @@
 # Magisk install script.
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/sks-inject" 0 0 0755
+set_perm "$MODPATH/system/bin/softkeystore" 0 0 0755
 CONF=/data/adb/softkeystore
 mkdir -p $CONF
 [ -f $CONF/packages ] || printf '# One package name per line. New keys of these apps are created\n# in the software KeyMint; applied within a few seconds.\n' > $CONF/packages

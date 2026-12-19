@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::ffi::CStr;
 use std::sync::{Mutex, OnceLock};
 
-use binder::binder_impl::IBinderInternal;
 use binder::unstable_api::{new_spibinder, AsNative};
 use binder::{BinderFeatures, SpIBinder};
 use binder_ndk_sys::{AIBinder, AParcel};

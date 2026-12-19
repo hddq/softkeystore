@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/keymint-aidl", "crates/sks-keystore", "crates/sks-ta"]
+members = ["crates/keymint-aidl", "crates/sks-cli", "crates/sks-keystore", "crates/sks-ta"]
 exclude = ["third_party"]
 
 [workspace.package]

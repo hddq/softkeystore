@@ -23,11 +23,13 @@ sed -e "s/@VERSION@/$VERSION/" -e "s/@VERSION_CODE@/$COUNT/" module/module.prop.
 mkdir -p "$STAGE/lib" "$STAGE/bin"
 cp "$REL/libsks_keystore.so" "$STAGE/lib/"
 cp "$REL/sks-inject" "$STAGE/bin/"
+mkdir -p "$STAGE/system/bin"
+cp "$REL/softkeystore" "$STAGE/system/bin/"
 cp LICENSE "$STAGE/" 2>/dev/null || true
 find "$STAGE" -exec touch -h -d "@$EPOCH" {} +
 find "$STAGE" -type f -exec chmod 0644 {} +
 find "$STAGE" -type d -exec chmod 0755 {} +
-chmod 0755 "$STAGE/bin/sks-inject" "$STAGE/META-INF/com/google/android/update-binary"
+chmod 0755 "$STAGE/bin/sks-inject" "$STAGE/system/bin/softkeystore" "$STAGE/META-INF/com/google/android/update-binary"
 
 mkdir -p "$OUT"
 ZIP=$OUT/softkeystore-$VERSION.zip

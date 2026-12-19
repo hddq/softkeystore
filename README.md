@@ -23,7 +23,7 @@ KeyMint).
 
 ```sh
 nix develop
-./scripts/build.sh arm64-v8a -p sks-keystore
+./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
 ```
 
 ## Installing
@@ -42,3 +42,21 @@ the module while apps hold software keys makes those keys unreadable.
 `scripts/dev-inject.sh <adb-serial>` restarts keystore2 and loads the freshly
 built library into it. Nothing is installed persistently; a reboot undoes it.
 
+
+## The `softkeystore` command
+
+The module installs `/system/bin/softkeystore` (run as root):
+
+```
+softkeystore status [--user N] [package...]          # "package software hardware"
+softkeystore export [--user N] <file> (--all | package...)
+softkeystore import [--user N] <file> [package...]
+softkeystore identity export <file>
+softkeystore identity import <file> [--force]
+```
+
+Restoring onto a new phone: install the module and reboot, then
+`identity import` (refused once software keys exist), reinstall each app,
+`import` its keys, restore its data. The keys file format is documented in
+`crates/sks-cli/src/keys.rs`. It holds encrypted blobs only and is useless
+without the identity.
