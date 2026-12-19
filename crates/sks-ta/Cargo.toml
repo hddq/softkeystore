@@ -1,0 +1,17 @@
+[package]
+name = "sks-ta"
+description = "The in-process software KeyMint TA (AOSP kmr-ta on the device's BoringSSL)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+kmr-ta = "*"
+kmr-common = "*"
+kmr-wire = "*"
+kmr-crypto-boring = "*"
+# 0.9.117: newer releases pull a bindgen whose syn/prettyplease versions do not build together.
+openssl-sys = { version = "=0.9.117", features = ["bindgen"] }
+kmr-hal = { path = "../../third_party/keymint/hal" }
+binder.workspace = true
+libc.workspace = true

@@ -13,3 +13,4 @@ binder.workspace = true
 binder-ndk-sys.workspace = true
 keymint-aidl.workspace = true
 libc.workspace = true
+sks-ta = { path = "../sks-ta" }

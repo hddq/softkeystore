@@ -1,6 +1,6 @@
 [package]
 name = "keymint-aidl"
-description = "Rust bindings for the frozen KeyMint V5 and SecureClock V1 AIDL interfaces"
+description = "Rust bindings for the frozen KeyMint V5, RKP V3, SecureClock V1 and SharedSecret V1 AIDL interfaces"
 edition.workspace = true
 license = "Apache-2.0"
 version.workspace = true

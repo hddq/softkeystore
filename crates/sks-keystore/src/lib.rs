@@ -1,9 +1,10 @@
-//! Injected into keystore2. Routes KeyMint calls: for now every call is
-//! forwarded unchanged to the real hardware KeyMint.
+//! Injected into keystore2. Routes KeyMint calls between the device's
+//! hardware KeyMint and an in-process software KeyMint (see `router`).
 
 mod got;
 mod hook;
 mod log;
+mod policy;
 mod router;
 
 use std::ffi::c_void;

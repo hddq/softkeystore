@@ -11,7 +11,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// (directory under third_party/aidl, frozen version)
-const INTERFACES: &[(&str, u32)] = &[("keymint-V5", 5), ("secureclock-V1", 1)];
+const INTERFACES: &[(&str, u32)] = &[
+    ("keymint-V5", 5),
+    ("rkp-V3", 3),
+    ("secureclock-V1", 1),
+    ("sharedsecret-V1", 1),
+];
 
 /// Annotations whose generated code needs platform-only binder APIs (VINTF
 /// stability marking, sensitive-parcel clearing). Neither changes the wire

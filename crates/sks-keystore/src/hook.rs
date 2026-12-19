@@ -157,9 +157,22 @@ pub fn install() -> bool {
         error!("keystore2 does not import AIBinder_transact; nothing hooked");
         return false;
     };
-    // Record the original before any slot points at the hook.
-    // Safety: the slot holds AIBinder_transact's address.
-    let original: TransactFn = unsafe { std::mem::transmute(*(first as *const usize)) };
+    // The real function comes from the linker, not from the slot: a slot read
+    // before keystore2 finished relocating (or one someone else already hooked)
+    // holds something else, and calling that would crash keystore2.
+    // Safety: plain dlsym lookup of a NUL-terminated name.
+    let real = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"AIBinder_transact".as_ptr()) } as usize;
+    for slot in &slots {
+        // Safety: the slot is in the executable's mapped GOT.
+        let current = unsafe { *(*slot as *const usize) };
+        if current != real {
+            error!("GOT slot {slot:#x} holds {current:#x}, not AIBinder_transact ({real:#x}); not hooking");
+            return false;
+        }
+    }
+    let _ = first;
+    // Safety: `real` is AIBinder_transact.
+    let original: TransactFn = unsafe { std::mem::transmute(real) };
     if REAL_TRANSACT.set(original).is_err() {
         warning!("hook already installed");
         return true;

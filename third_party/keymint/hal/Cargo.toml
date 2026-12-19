@@ -1,0 +1,30 @@
+# Not part of upstream: AOSP builds kmr-hal with Soong only (see UPSTREAM.md).
+[package]
+name = "kmr-hal"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "kmr_hal"
+
+[dependencies]
+android_hardware_security_keymint = { package = "keymint-aidl", path = "../../../crates/keymint-aidl" }
+binder = { package = "android-binder", path = "../../binder" }
+ciborium = { version = "^0.2.0", default-features = false }
+ciborium-io = "^0.2.0"
+kmr-derive = "*"
+kmr-wire = "*"
+libc = "0.2"
+log = "^0.4"
+regex = "1"
+thiserror = "1"
+
+[features]
+# As libkmr_hal in Android.bp: all KeyMint HAL versions.
+default = ["hal_v2", "hal_v3", "hal_v4", "hal_v5"]
+hal_v2 = []
+hal_v3 = []
+hal_v4 = []
+hal_v5 = []
+service = []

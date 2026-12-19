@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/keymint-aidl", "crates/sks-keystore"]
+members = ["crates/keymint-aidl", "crates/sks-keystore", "crates/sks-ta"]
+exclude = ["third_party"]
 
 [workspace.package]
 edition = "2021"
@@ -20,3 +21,11 @@ codegen-units = 1
 panic = "abort"
 debug = false
 strip = true
+
+# The vendored AOSP kmr-* crates name each other by crates.io wildcard versions.
+[patch.crates-io]
+kmr-common = { path = "third_party/keymint/common" }
+kmr-derive = { path = "third_party/keymint/derive" }
+kmr-wire = { path = "third_party/keymint/wire" }
+kmr-ta = { path = "third_party/keymint/ta" }
+kmr-crypto-boring = { path = "third_party/keymint/boringssl" }

@@ -13,4 +13,6 @@ if [ "$1" = 1 ]; then
   while [ -z "$(pidof keystore2)" ] || [ "$(pidof keystore2)" = "$old" ]; do sleep 0.2; done
   sleep 1
 fi
+# keystore2 must be fully started (its binder services registered) first.
+while ! service check android.system.keystore2.IKeystoreService/default | grep -q ": found"; do sleep 0.2; done
 $D/sks-inject "$(pidof keystore2)" $D/libsks_keystore.so entry
