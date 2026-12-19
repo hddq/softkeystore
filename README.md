@@ -60,3 +60,15 @@ Restoring onto a new phone: install the module and reboot, then
 `import` its keys, restore its data. The keys file format is documented in
 `crates/sks-cli/src/keys.rs`. It holds encrypted blobs only and is useless
 without the identity.
+
+## Companion app
+
+`app/` (Kotlin, Compose, Material 3 Expressive) is shipped inside the module
+zip and installed by the module after boot, so app and module always come from
+the same commit. It switches apps between the software keystore and hardware,
+shows key counts, and exports or imports the identity (optionally
+password-protected: PBKDF2-HMAC-SHA256 + AES-256-GCM, format in
+`app/src/main/java/org/hddq/softkeystore/data/IdentityFile.kt`).
+
+Build: `nix develop -c ./gradlew :app:assembleRelease`. Builds are signed with
+the committed development key `app/dev.keystore`; release signing comes later.

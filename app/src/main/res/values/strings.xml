@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Softkeystore</string>
+
+    <string name="root_required_title">Root access required</string>
+    <string name="root_required_subtitle">Grant root to Softkeystore in Magisk, then try again.</string>
+    <string name="action_try_again">Try again</string>
+
+    <string name="section_module">Module</string>
+    <string name="module_active">Active</string>
+    <string name="module_version">Version %1$s</string>
+    <string name="module_inactive">Not running</string>
+    <string name="module_inactive_detail">The module is installed but not loaded. Reboot the phone.</string>
+    <string name="module_pending_reboot">Reboot to finish installing</string>
+    <string name="module_pending_reboot_detail">The module was installed or updated and starts after a reboot.</string>
+    <string name="module_disabled">Disabled</string>
+    <string name="module_disabled_detail">The module is disabled in Magisk. Software keys can’t be used until it is enabled again.</string>
+    <string name="module_not_installed">Not installed</string>
+    <string name="module_not_installed_detail">Install the softkeystore module in Magisk.</string>
+    <string name="module_warning">Disabling or removing the module makes every software key unreadable. Apps then lose whatever those keys protect.</string>
+
+    <string name="section_identity">Identity</string>
+    <string name="identity_export">Export identity</string>
+    <string name="identity_export_detail">Back up the key that opens every software key</string>
+    <string name="identity_import">Import identity</string>
+    <string name="identity_import_detail">Restore it on a new phone before restoring apps</string>
+    <string name="identity_footer">Without this phone’s identity, backed-up software keys can’t be opened. Keep the file safe: anyone with it and an app’s keys can read what they protect.</string>
+    <string name="identity_file_name">softkeystore-identity</string>
+
+    <string name="export_sheet_title">Export identity</string>
+    <string name="export_protect">Protect with password</string>
+    <string name="export_protect_detail">Not needed if the file goes into an encrypted backup</string>
+    <string name="export_password">Password</string>
+    <string name="export_password_confirm">Repeat password</string>
+    <string name="export_password_mismatch">Passwords don’t match</string>
+    <string name="export_choose_file">Choose file</string>
+
+    <string name="import_sheet_title">Password-protected identity</string>
+    <string name="import_password_wrong">Wrong password</string>
+    <string name="import_action">Import</string>
+
+    <string name="section_apps">Apps</string>
+    <string name="apps_empty">No apps installed</string>
+    <string name="apps_no_keys">No keys</string>
+    <plurals name="apps_software_keys">
+        <item quantity="one">%d software key</item>
+        <item quantity="other">%d software keys</item>
+    </plurals>
+    <plurals name="apps_hardware_keys">
+        <item quantity="one">%d hardware key</item>
+        <item quantity="other">%d hardware keys</item>
+    </plurals>
+    <string name="apps_keys_separator">" · "</string>
+    <string name="apps_footer">New keys of switched-on apps are created in the software keystore, so they can be backed up. Keys an app already has stay in hardware.</string>
+
+    <string name="message_identity_exported">Identity exported</string>
+    <string name="message_identity_imported">Identity imported</string>
+    <string name="error_not_identity">This file is not a softkeystore identity</string>
+    <string name="error_identity_keys_exist">Can’t import: this phone already has software keys, and they would become unreadable</string>
+    <string name="error_command">Failed: %1$s</string>
+</resources>

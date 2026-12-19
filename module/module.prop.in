@@ -3,4 +3,4 @@ name=softkeystore
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=hddq
-description=Serves selected apps' Android Keystore keys from a backupable software KeyMint.
+description=Serves selected apps' Android Keystore keys from a backupable software KeyMint. Disabling or removing it makes those keys unreadable.

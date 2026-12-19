@@ -25,6 +25,7 @@ cp "$REL/libsks_keystore.so" "$STAGE/lib/"
 cp "$REL/sks-inject" "$STAGE/bin/"
 mkdir -p "$STAGE/system/bin"
 cp "$REL/softkeystore" "$STAGE/system/bin/"
+cp app/build/outputs/apk/release/app-release.apk "$STAGE/softkeystore.apk"
 cp LICENSE "$STAGE/" 2>/dev/null || true
 find "$STAGE" -exec touch -h -d "@$EPOCH" {} +
 find "$STAGE" -type f -exec chmod 0644 {} +

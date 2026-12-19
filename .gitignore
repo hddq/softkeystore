@@ -2,3 +2,8 @@
 /.dev
 /result
 /out
+/.gradle
+/app/build
+/build
+/local.properties
+/.kotlin

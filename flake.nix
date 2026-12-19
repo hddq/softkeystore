@@ -42,11 +42,18 @@
           pkgs.llvmPackages.libclang
           pkgs.git
           pkgs.zip
+          pkgs.jdk21
         ];
         ANDROID_HOME = sdk;
         ANDROID_NDK_HOME = "${sdk}/ndk/30.0.16248370";
         LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
         AIDL = "${sdk}/build-tools/37.0.0/aidl";
+        JAVA_HOME = pkgs.jdk21;
+        # The aapt2 Gradle downloads from Maven does not run on NixOS; use the SDK's.
+        GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/37.0.0/aapt2";
+        shellHook = ''
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+        '';
       };
     };
 }
