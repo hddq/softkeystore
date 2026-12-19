@@ -248,6 +248,7 @@ name = "sks-keystore"
 version = "0.1.0"
 dependencies = [
  "android-binder",
+ "android-binder-ndk-sys",
  "keymint-aidl",
  "libc",
 ]

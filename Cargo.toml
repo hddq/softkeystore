@@ -9,6 +9,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 binder = { package = "android-binder", path = "third_party/binder" }
+binder-ndk-sys = { package = "android-binder-ndk-sys", path = "third_party/binder/sys" }
 keymint-aidl = { path = "crates/keymint-aidl" }
 libc = "0.2"
 
