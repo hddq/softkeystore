@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Assemble the flashable module zip from a finished build. Run inside `nix develop`.
 # usage: package.sh [out-dir]       Byte-identical for the same commit and toolchain.
+# SKS_RELEASE=1 for a release version (see version.sh).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$ROOT/out}
@@ -8,10 +9,7 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 REL=$ROOT/target/aarch64-linux-android/release
 cd "$ROOT"
-COUNT=$(git rev-list --count HEAD)
-SHA=$(git rev-parse --short=7 HEAD)
-DIRTY=$(git diff --quiet HEAD -- . ':!out' 2>/dev/null || echo "-dirty")
-VERSION="0.1.0-$COUNT-$SHA$DIRTY"
+read -r VERSION CODE < <("$ROOT/scripts/version.sh")
 # All file times come from the commit, so the zip does not depend on when it was built.
 EPOCH=$(git log -1 --format=%ct)
 
@@ -19,7 +17,7 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 cp -r module/. "$STAGE/"
 rm "$STAGE/module.prop.in"
-sed -e "s/@VERSION@/$VERSION/" -e "s/@VERSION_CODE@/$COUNT/" module/module.prop.in > "$STAGE/module.prop"
+sed -e "s/@VERSION@/$VERSION/" -e "s/@VERSION_CODE@/$CODE/" module/module.prop.in > "$STAGE/module.prop"
 mkdir -p "$STAGE/lib" "$STAGE/bin"
 cp "$REL/libsks_keystore.so" "$STAGE/lib/"
 cp "$REL/sks-inject" "$STAGE/bin/"

@@ -5,20 +5,16 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-fun gitOutput(vararg args: String): Provider<String> = providers.exec {
-    commandLine("git", *args)
-    workingDir = rootProject.projectDir
-    isIgnoreExitValue = true
-}.let { out ->
-    out.result.zip(out.standardOutput.asText) { result, stdout ->
-        if (result.exitValue == 0) stdout.trim() else ""
-    }
-}
+// Same version as the module it ships in: scripts/version.sh prints
+// "<versionName> <versionCode>" from version.properties (see there).
+val versionOutput: Provider<String> = providers.exec {
+    commandLine("${rootProject.projectDir}/scripts/version.sh")
+}.standardOutput.asText
+val (appVersionName, appVersionCode) = versionOutput.get().trim().split(' ').let { it[0] to it[1].toInt() }
 
-// Same version as the module it ships in (scripts/package.sh): the commit count
-// and short hash, so the module can tell whether the installed app matches.
-val commitCount = gitOutput("rev-list", "--count", "HEAD").get().toIntOrNull() ?: 1
-val shortSha = gitOutput("rev-parse", "--short=7", "HEAD").get()
+// Release signing comes from CI secrets (see .github/workflows/release.yml).
+// Without them, builds use the committed development key.
+val releaseKeystore: String? = System.getenv("SKS_SIGNING_KEYSTORE")
 
 android {
     namespace = "org.hddq.softkeystore"
@@ -33,18 +29,26 @@ android {
         applicationId = "org.hddq.softkeystore"
         minSdk = 31 // keystore2 exists from Android 12
         targetSdk = 37
-        versionCode = commitCount
-        versionName = "0.1.0-$commitCount-$shortSha"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     signingConfigs {
-        // Development key, committed so every build (local and CI) can update
-        // the others. Release signing will replace it.
+        // Development key, committed so every dev build (local and CI) can
+        // update the others. Never used for releases.
         create("dev") {
             storeFile = file("dev.keystore")
             storePassword = "softkeystore-dev"
             keyAlias = "dev"
             keyPassword = "softkeystore-dev"
+        }
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SKS_SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SKS_SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SKS_SIGNING_KEY_PASSWORD")
+            }
         }
     }
 
@@ -52,7 +56,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("dev")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "dev")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
