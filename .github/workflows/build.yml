@@ -1,5 +1,8 @@
 name: build
 
+# A dev build of every push and pull request, so a broken build shows up at
+# once. Signed with the committed development key, never released.
+
 on:
   push:
   pull_request:
@@ -21,7 +24,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # version code is the commit count
+          fetch-depth: 0 # dev versions carry the commit count
 
       - uses: DeterminateSystems/nix-installer-action@v16
       - uses: DeterminateSystems/magic-nix-cache-action@v8

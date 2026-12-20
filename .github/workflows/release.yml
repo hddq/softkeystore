@@ -1,0 +1,142 @@
+name: release
+
+# Builds and publishes v<version> from its tag: the module zip with the
+# companion app signed by the release key, SHA256SUMS, and the CHANGELOG.md
+# section as release notes. Stable releases also update update.json on main,
+# which root managers poll for module updates.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null || true
+
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against version.properties and CHANGELOG.md
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE:-}" != tag ]; then
+            echo "::error::Run this on a tag, not '${GITHUB_REF}'."
+            exit 1
+          fi
+          VERSION=$(sed -n 's/^version=//p' version.properties)
+          CODE=$(sed -n 's/^versionCode=//p' version.properties)
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match version.properties ($VERSION)."
+            exit 1
+          fi
+          ./scripts/changelog-section.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          if [[ "$VERSION" == *-* ]]; then PRERELEASE=true; else PRERELEASE=false; fi
+          {
+            echo "version=$VERSION"
+            echo "code=$CODE"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Decode the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Repository secret ANDROID_SIGNING_$v is not set."
+              exit 1
+            fi
+          done
+          KEYSTORE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          echo "SKS_SIGNING_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v8
+
+      - name: Build
+        run: nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
+
+      - name: Build companion app
+        env:
+          SKS_RELEASE: "1"
+          SKS_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          SKS_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          SKS_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: nix develop --command ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Package
+        id: package
+        env:
+          SKS_RELEASE: "1"
+        run: |
+          set -euo pipefail
+          nix develop --command ./scripts/package.sh out
+          ZIP=$(ls out/softkeystore-*.zip)
+          (cd out && sha256sum softkeystore-*.zip > SHA256SUMS.txt)
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$ZIP")" >> "$GITHUB_OUTPUT"
+
+      - name: Remove the signing key
+        if: always()
+        run: |
+          if [ -n "${SKS_SIGNING_KEYSTORE:-}" ]; then shred -u "$SKS_SIGNING_KEYSTORE" || rm -f "$SKS_SIGNING_KEYSTORE"; fi
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          body_path: ${{ runner.temp }}/notes.md
+          files: |
+            ${{ steps.package.outputs.zip }}
+            out/SHA256SUMS.txt
+
+      # Root managers offer an update when update.json names a higher
+      # versionCode. Pre-releases never go there.
+      - name: Point update.json at this release
+        if: steps.version.outputs.prerelease == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          ZIP: ${{ steps.package.outputs.name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          REPO="https://github.com/${GITHUB_REPOSITORY}"
+          cat > update.json <<EOF
+          {
+            "version": "$VERSION",
+            "versionCode": $CODE,
+            "zipUrl": "$REPO/releases/download/$TAG/$ZIP",
+            "changelog": "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/CHANGELOG.md"
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          git commit -m "chore(release): point update.json at $TAG"
+          git push origin main

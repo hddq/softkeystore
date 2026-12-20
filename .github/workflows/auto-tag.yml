@@ -1,0 +1,51 @@
+name: auto-tag
+
+# A push to main that changes version.properties or CHANGELOG.md tags
+# v<version> and starts the release, once CHANGELOG.md has a section for that
+# version. Tags pushed with the workflow token start no workflows, hence the
+# explicit dispatch.
+
+on:
+  push:
+    branches: [main]
+    paths: [version.properties, CHANGELOG.md]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag and start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version=//p' version.properties)
+          TAG="v$VERSION"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version '$VERSION' must look like X.Y.Z or X.Y.Z-<pre-release>"
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+            echo "$TAG already exists; nothing to do."
+            exit 0
+          fi
+          if ! ./scripts/changelog-section.sh "$VERSION" >/dev/null; then
+            echo "::warning::CHANGELOG.md has no section for $VERSION; not releasing. Add it to release."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "refs/tags/$TAG"
+          gh workflow run release.yml --ref "refs/tags/$TAG"
+          echo "Tagged $TAG and started release.yml."
