@@ -10,14 +10,6 @@ same version below; the push to `main` tags and publishes it.
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-12-20
 
-- Software KeyMint injected into keystore2: new keys of the apps you pick are created in software and can be backed up with the app.
-- `softkeystore` command to export and import keys and the identity.
-- Companion app to pick apps, see key counts and export or import the identity.
-- Updates through the root manager (`updateJson`).
-- The companion app shows when the software keystore cannot start, with the reason.
-
-### Fixed
-
-- The software keystore could not create its identity on a phone that had none, so every new key silently went to the hardware keystore.
+Initial release.
