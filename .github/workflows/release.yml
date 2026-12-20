@@ -26,7 +26,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           sudo docker image prune --all --force >/dev/null || true
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check the tag against version.properties and CHANGELOG.md
         id: version
@@ -71,8 +71,8 @@ jobs:
           chmod 600 "$KEYSTORE"
           echo "SKS_SIGNING_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
 
-      - uses: DeterminateSystems/nix-installer-action@v16
-      - uses: DeterminateSystems/magic-nix-cache-action@v8
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
 
       - name: Build
         run: nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
@@ -103,7 +103,7 @@ jobs:
           if [ -n "${SKS_SIGNING_KEYSTORE:-}" ]; then shred -u "$SKS_SIGNING_KEYSTORE" || rm -f "$SKS_SIGNING_KEYSTORE"; fi
 
       - name: Publish the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
