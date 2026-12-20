@@ -25,19 +25,31 @@ watch() {
 watch &
 
 # Install or update the companion app shipped in this module. The app and the
-# module come from the same commit, so their version codes match.
+# module come from the same build, so their version names match.
 install_app() {
   apk=$MODDIR/softkeystore.apk
   [ -f "$apk" ] || return 0
   until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
-  want=$(sed -n 's/^versionCode=//p' "$MODDIR/module.prop")
-  have=$(dumpsys package org.hddq.softkeystore 2>/dev/null | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -n 1)
+  want=$(sed -n 's/^version=//p' "$MODDIR/module.prop")
+  have=$(dumpsys package org.hddq.softkeystore 2>/dev/null | sed -n 's/^ *versionName=//p' | head -n 1)
   [ "$have" = "$want" ] && return 0
   if out=$(pm install -r "$apk" 2>&1); then
-    log "installed companion app (version code $want, was ${have:-none})"
-  else
-    log "installing companion app failed: $out"
+    log "installed companion app $want (was ${have:-none})"
+    return 0
   fi
+  # A dev build over a release (or the other way round) is signed with another
+  # key, or has a lower version code. The app keeps no data of its own, so
+  # replace it; only its root grant has to be given again.
+  case $out in
+    *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*INSTALL_FAILED_VERSION_DOWNGRADE*)
+      pm uninstall org.hddq.softkeystore >/dev/null 2>&1
+      if out=$(pm install "$apk" 2>&1); then
+        log "reinstalled companion app $want (was $have, signed or versioned differently)"
+        return 0
+      fi
+      ;;
+  esac
+  log "installing companion app failed: $out"
 }
 
 install_app &

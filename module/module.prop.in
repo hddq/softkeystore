@@ -4,3 +4,4 @@ version=@VERSION@
 versionCode=@VERSION_CODE@
 author=hddq
 description=Serves selected apps' Android Keystore keys from a backupable software KeyMint. Disabling or removing it makes those keys unreadable.
+updateJson=https://raw.githubusercontent.com/hddq/softkeystore/main/update.json
