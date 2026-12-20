@@ -5,3 +5,6 @@ allow crash_dump keystore process *
 allow keystore magisk fd use
 allow keystore self unix_dgram_socket { create bind read write recvfrom getopt setopt }
 allow keystore { system_file adb_data_file } file { read open getattr map execute }
+# The library creates the identity on first use: it writes a temp file and
+# hard-links it into place, so it never replaces an existing identity.
+allow keystore keystore_data_file file link
