@@ -5,7 +5,7 @@
 //! else goes to the real device. Operations on an existing key follow its
 //! blob: ours carry a marker, anything else is the hardware's.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use binder::{Interface, Result, Status, StatusCode, Strong};
 use keymint_aidl::android::hardware::security::keymint::{
@@ -21,24 +21,33 @@ use keymint_aidl::android::hardware::security::secureclock::TimeStampToken::Time
 use crate::log::{error, info};
 use crate::policy;
 
-/// The one software KeyMint of this keystore2 process (None if it failed to start).
-static SOFT: OnceLock<Option<Strong<dyn IKeyMintDevice>>> = OnceLock::new();
+/// The one software KeyMint of this keystore2 process, once it has started.
+static SOFT: OnceLock<Strong<dyn IKeyMintDevice>> = OnceLock::new();
+static SOFT_INIT: Mutex<()> = Mutex::new(());
 
+/// The software KeyMint, starting it if needed. A failed start is retried on
+/// the next call and recorded for the app (`policy::record_error`), so a
+/// fixed cause takes effect without restarting keystore2.
 fn soft() -> Option<&'static Strong<dyn IKeyMintDevice>> {
-    SOFT.get_or_init(|| {
-        let made = policy::load_or_create_identity().and_then(sks_ta::new_device);
-        match made {
-            Ok(d) => {
-                info!("software KeyMint ready, identity {}", policy::identity_summary());
-                Some(d)
-            }
-            Err(e) => {
-                error!("software KeyMint unavailable: {e}");
-                None
-            }
+    if let Some(d) = SOFT.get() {
+        return Some(d);
+    }
+    let _guard = SOFT_INIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(d) = SOFT.get() {
+        return Some(d);
+    }
+    match policy::load_or_create_identity().and_then(sks_ta::new_device) {
+        Ok(d) => {
+            info!("software KeyMint ready, identity {}", policy::identity_summary());
+            policy::record_error(None);
+            Some(SOFT.get_or_init(|| d))
         }
-    })
-    .as_ref()
+        Err(e) => {
+            error!("software KeyMint unavailable: {e}");
+            policy::record_error(Some(&e));
+            None
+        }
+    }
 }
 
 /// For a blob of ours: the software device and the blob it knows.

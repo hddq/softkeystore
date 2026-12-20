@@ -9,6 +9,8 @@
     <string name="section_module">Module</string>
     <string name="module_active">Active</string>
     <string name="module_version">Version %1$s</string>
+    <string name="module_failed">Software keystore failed</string>
+    <string name="module_failed_detail">New keys of enabled apps go to the hardware keystore until this is fixed: %1$s</string>
     <string name="module_inactive">Not running</string>
     <string name="module_inactive_detail">The module is installed but not loaded. Reboot the phone.</string>
     <string name="module_pending_reboot">Reboot to finish installing</string>

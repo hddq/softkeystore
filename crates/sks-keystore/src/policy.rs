@@ -127,6 +127,21 @@ pub fn load_or_create_identity() -> Result<Identity, String> {
     }
 }
 
+/// Why the software KeyMint could not start, for the app; absent when it is
+/// fine. The module removes it whenever it injects a new keystore2.
+const ERROR_FILE: &str = "/data/misc/keystore/softkeystore/error";
+
+pub fn record_error(error: Option<&str>) {
+    match error {
+        Some(e) => {
+            let _ = std::fs::write(ERROR_FILE, format!("{}\n", e.replace('\n', " ")));
+        }
+        None => {
+            let _ = std::fs::remove_file(ERROR_FILE);
+        }
+    }
+}
+
 /// Size and owner of the identity file, for the startup log line.
 pub fn identity_summary() -> String {
     match std::fs::metadata(IDENTITY_FILE) {

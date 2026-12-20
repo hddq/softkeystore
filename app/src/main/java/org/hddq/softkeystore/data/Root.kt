@@ -14,6 +14,8 @@ sealed interface ModuleState {
     /** Installed but not loaded into keystore2. */
     data class Inactive(val version: String) : ModuleState
     data class Active(val version: String) : ModuleState
+    /** Loaded, but its software keystore could not start: new keys go to hardware. */
+    data class Failed(val version: String, val reason: String) : ModuleState
 }
 
 data class KeyCounts(val software: Int, val hardware: Int)
@@ -28,6 +30,7 @@ class RootCommandException(message: String) : Exception(message)
 object Root {
     private const val MODULE = "/data/adb/modules/softkeystore"
     private const val PACKAGES = "/data/adb/softkeystore/packages"
+    private const val STATE_DIR = "/data/misc/keystore/softkeystore"
     // Absolute path: /system/bin/softkeystore only exists after the first reboot.
     private const val CLI = "$MODULE/system/bin/softkeystore"
     private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
@@ -59,15 +62,18 @@ object Root {
               [ -f ${'$'}M/disable ] && echo disabled
               [ -f ${'$'}M/remove ] && echo removing
               p=${'$'}(pidof keystore2) && grep -q libsks_keystore /proc/${'$'}p/maps && echo active
+              sed 's/^/error=/' $STATE_DIR/error 2>/dev/null
             fi
             true
             """.trimIndent()
         )
         val version = lines.firstOrNull { it.startsWith("version=") }?.removePrefix("version=")
+        val error = lines.firstOrNull { it.startsWith("error=") }?.removePrefix("error=")
         when {
             "update" in lines -> ModuleState.PendingReboot
             version == null -> ModuleState.NotInstalled
             "disabled" in lines || "removing" in lines -> ModuleState.Disabled
+            "active" in lines && error != null -> ModuleState.Failed(version, error)
             "active" in lines -> ModuleState.Active(version)
             else -> ModuleState.Inactive(version)
         }

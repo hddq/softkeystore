@@ -275,6 +275,8 @@ private fun ModuleSection(module: ModuleState?, modifier: Modifier = Modifier) {
                 null -> stringResource(R.string.module_inactive) to null
                 is ModuleState.Active -> stringResource(R.string.module_active) to
                     stringResource(R.string.module_version, module.version)
+                is ModuleState.Failed -> stringResource(R.string.module_failed) to
+                    stringResource(R.string.module_failed_detail, module.reason)
                 is ModuleState.Inactive -> stringResource(R.string.module_inactive) to
                     stringResource(R.string.module_inactive_detail)
                 ModuleState.PendingReboot -> stringResource(R.string.module_pending_reboot) to

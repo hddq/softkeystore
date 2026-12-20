@@ -3,6 +3,8 @@ CONF_DIR=/data/adb/softkeystore
 PACKAGES=$CONF_DIR/packages
 STATE_DIR=/data/misc/keystore/softkeystore
 APPIDS=$STATE_DIR/appids
+# Written by the library when its software KeyMint cannot start (see policy.rs).
+ERROR_FILE=$STATE_DIR/error
 LIB=$MODDIR/lib/libsks_keystore.so
 INJECT=$MODDIR/bin/sks-inject
 
@@ -45,6 +47,8 @@ injected() {
 # refuses to hook twice, so a race here is harmless.
 inject_into() {
   injected "$1" && return 0
+  # A new keystore2 process: an error from the previous one no longer applies.
+  rm -f "$ERROR_FILE"
   if out=$("$INJECT" "$1" "$LIB" entry 2>&1); then
     log "injected into keystore2 pid $1"
   else
