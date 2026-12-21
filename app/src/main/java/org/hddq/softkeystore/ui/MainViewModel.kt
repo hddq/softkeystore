@@ -14,11 +14,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.hddq.softkeystore.R
 import org.hddq.softkeystore.data.IdentityFile
 import org.hddq.softkeystore.data.KeyCounts
 import org.hddq.softkeystore.data.ModuleState
+import org.hddq.softkeystore.data.PackagePolicy
 import org.hddq.softkeystore.data.Root
 import org.hddq.softkeystore.data.RootCommandException
 
@@ -29,6 +32,7 @@ data class AppItem(
     val label: String,
     val enabled: Boolean,
     val keys: KeyCounts?,
+    val isSystem: Boolean = false,
 )
 
 data class UiState(
@@ -36,6 +40,8 @@ data class UiState(
     val module: ModuleState? = null,
     /** Null while loading. */
     val apps: List<AppItem>? = null,
+    val includeNewApps: Boolean = false,
+    val includeNewAppsPending: Boolean = false,
     /** Apps whose toggle is being written. */
     val pendingToggles: Set<String> = emptySet(),
     val identityBusy: Boolean = false,
@@ -57,6 +63,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Set while the export file picker is open; never saved. */
     private var exportPassword: CharArray? = null
     private var importFile: ByteArray? = null
+    private var policy = PackagePolicy()
+    private val policyMutex = Mutex()
+
+    private data class InstalledApp(val packageName: String, val label: String, val isSystem: Boolean)
 
     fun refresh() {
         viewModelScope.launch {
@@ -68,38 +78,94 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val module = Root.moduleState()
                 val counts = if (module is ModuleState.NotInstalled) emptyMap() else Root.keyCounts()
-                val enabled = Root.enabledPackages()
-                val apps = installedApps(enabled).map { (pkg, label) ->
-                    AppItem(pkg, label, pkg in enabled, counts[pkg])
+                policyMutex.withLock {
+                    val loadedPolicy = Root.packagePolicy()
+                    val apps = installedApps(loadedPolicy).map { app ->
+                        AppItem(
+                            packageName = app.packageName,
+                            label = app.label,
+                            enabled = loadedPolicy.isEnabled(app.packageName, app.isSystem),
+                            keys = counts[app.packageName],
+                            isSystem = app.isSystem,
+                        )
+                    }
+                    policy = loadedPolicy
+                    _state.update {
+                        it.copy(
+                            module = module,
+                            apps = apps,
+                            includeNewApps = loadedPolicy.includeNewApps,
+                        )
+                    }
                 }
-                _state.update { it.copy(module = module, apps = apps) }
             }.onFailure { e -> fail(e) }
         }
     }
 
-    /** User apps, plus any enabled app; (package, label) sorted by label. */
-    private suspend fun installedApps(enabled: Set<String>): List<Pair<String, String>> =
+    /** User apps, plus any explicitly included system app; sorted by label. */
+    private suspend fun installedApps(policy: PackagePolicy): List<InstalledApp> =
         withContext(Dispatchers.IO) {
             val pm = getApplication<Application>().packageManager
             val self = getApplication<Application>().packageName
             pm.getInstalledApplications(0)
                 .filter { it.packageName != self }
-                .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 || it.packageName in enabled }
-                .map { it.packageName to pm.getApplicationLabel(it).toString() }
-                .sortedBy { it.second.lowercase() }
+                .mapNotNull { info ->
+                    val isSystem = info.flags and ApplicationInfo.FLAG_SYSTEM != 0
+                    if (!isSystem || info.packageName in policy.included) {
+                        InstalledApp(info.packageName, pm.getApplicationLabel(info).toString(), isSystem)
+                    } else {
+                        null
+                    }
+                }
+                .sortedBy { it.label.lowercase() }
         }
 
     fun setEnabled(packageName: String, enabled: Boolean) {
         _state.update { it.copy(pendingToggles = it.pendingToggles + packageName) }
         viewModelScope.launch {
-            runCatching { Root.setEnabled(packageName, enabled) }
-                .onSuccess {
+            runCatching {
+                policyMutex.withLock {
+                    val isSystem = _state.value.apps?.firstOrNull { it.packageName == packageName }?.isSystem ?: false
+                    val nextPolicy = policy.withAppEnabled(packageName, enabled, isSystem)
+                    Root.writePackagePolicy(nextPolicy)
+                    policy = nextPolicy
                     _state.update { s ->
-                        s.copy(apps = s.apps?.map { if (it.packageName == packageName) it.copy(enabled = enabled) else it })
+                        s.copy(
+                            apps = s.apps?.map {
+                                if (it.packageName == packageName) it.copy(enabled = enabled) else it
+                            }
+                        )
                     }
                 }
-                .onFailure { e -> fail(e) }
+            }.onFailure { e -> fail(e) }
             _state.update { it.copy(pendingToggles = it.pendingToggles - packageName) }
+        }
+    }
+
+    fun setIncludeNewApps(enabled: Boolean) {
+        val currentApps = _state.value.apps ?: return
+        _state.update { it.copy(includeNewAppsPending = true) }
+        viewModelScope.launch {
+            runCatching {
+                policyMutex.withLock {
+                    val apps = _state.value.apps ?: currentApps
+                    val installedUserPackages = apps
+                        .filterNot { it.isSystem }
+                        .mapTo(mutableSetOf()) { it.packageName }
+                    val nextPolicy = policy.withIncludeNewApps(enabled, installedUserPackages)
+                    Root.writePackagePolicy(nextPolicy)
+                    policy = nextPolicy
+                    _state.update { s ->
+                        s.copy(
+                            includeNewApps = nextPolicy.includeNewApps,
+                            apps = s.apps?.map { app ->
+                                app.copy(enabled = nextPolicy.isEnabled(app.packageName, app.isSystem))
+                            }
+                        )
+                    }
+                }
+            }.onFailure { e -> fail(e) }
+            _state.update { it.copy(includeNewAppsPending = false) }
         }
     }
 

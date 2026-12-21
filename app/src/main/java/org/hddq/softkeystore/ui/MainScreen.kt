@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Upload
@@ -54,6 +55,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -175,6 +177,7 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                 contentPadding = padding,
                 onExport = { showExportSheet = true },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onToggleIncludeNewApps = viewModel::setIncludeNewApps,
                 onToggle = viewModel::setEnabled
             )
         }
@@ -206,6 +209,7 @@ private fun Content(
     contentPadding: PaddingValues,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onToggleIncludeNewApps: (Boolean) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -235,6 +239,14 @@ private fun Content(
         item(key = "apps-header") {
             ExpressiveSectionHeader(title = stringResource(R.string.section_apps))
         }
+        item(key = "include-new-apps") {
+            IncludeNewAppsRow(
+                checked = state.includeNewApps,
+                enabled = moduleInstalled && state.apps != null && !state.includeNewAppsPending,
+                onToggle = onToggleIncludeNewApps,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
         val apps = state.apps
         when {
             apps == null -> item(key = "apps-loading") {
@@ -254,7 +266,7 @@ private fun Content(
                     app = app,
                     index = index,
                     count = apps.size,
-                    enabled = moduleInstalled && app.packageName !in state.pendingToggles,
+                    enabled = moduleInstalled && !state.includeNewAppsPending && app.packageName !in state.pendingToggles,
                     onToggle = { onToggle(app.packageName, it) },
                     modifier = Modifier.padding(bottom = if (index < apps.lastIndex) ListItemDefaults.SegmentedGap else 0.dp)
                 )
@@ -348,6 +360,42 @@ private fun IdentitySection(
         }
         ExpressiveInfoFooter(text = stringResource(R.string.identity_footer))
     }
+}
+
+@Composable
+private fun IncludeNewAppsRow(
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SegmentedListItem(
+        onClick = { onToggle(!checked) },
+        enabled = enabled,
+        modifier = modifier,
+        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                imageVector = Icons.Outlined.InstallMobile,
+                contentDescription = null,
+                tint = if (checked && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+            )
+        },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onToggle,
+                enabled = enabled,
+                thumbContent = if (checked) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                } else null
+            )
+        },
+        supportingContent = { Text(stringResource(R.string.apps_include_new_detail)) },
+        content = { Text(stringResource(R.string.apps_include_new)) }
+    )
 }
 
 @Composable

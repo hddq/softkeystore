@@ -33,7 +33,6 @@ object Root {
     private const val STATE_DIR = "/data/misc/keystore/softkeystore"
     // Absolute path: /system/bin/softkeystore only exists after the first reboot.
     private const val CLI = "$MODULE/system/bin/softkeystore"
-    private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
 
     suspend fun isGranted(): Boolean = withContext(Dispatchers.IO) {
         Shell.getShell().isRoot
@@ -79,22 +78,21 @@ object Root {
         }
     }
 
-    /** Packages whose new keys go to the software keystore. */
-    suspend fun enabledPackages(): Set<String> = withContext(Dispatchers.IO) {
-        run("cat $PACKAGES 2>/dev/null; true")
-            .map { it.substringBefore('#').trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+    /** Policy for which apps' new keys go to the software keystore. */
+    suspend fun packagePolicy(): PackagePolicy = withContext(Dispatchers.IO) {
+        PackagePolicy.parse(run("cat $PACKAGES 2>/dev/null; true"))
     }
 
-    suspend fun setEnabled(packageName: String, enabled: Boolean) = withContext(Dispatchers.IO) {
-        require(PACKAGE_NAME.matches(packageName)) { "invalid package name" }
-        val script = if (enabled) {
-            "mkdir -p ${PACKAGES.substringBeforeLast('/')}; grep -qxF '$packageName' $PACKAGES 2>/dev/null || echo '$packageName' >> $PACKAGES"
-        } else {
-            "grep -vxF '$packageName' $PACKAGES > $PACKAGES.tmp; mv -f $PACKAGES.tmp $PACKAGES"
-        }
-        run(script)
+    suspend fun writePackagePolicy(policy: PackagePolicy) = withContext(Dispatchers.IO) {
+        val content = policy.format().trimEnd('\n')
+        val dir = PACKAGES.substringBeforeLast('/')
+        run(
+            """
+            mkdir -p $dir && cat <<'SKS_PACKAGES_EOF' > $PACKAGES.tmp && mv -f $PACKAGES.tmp $PACKAGES
+            $content
+            SKS_PACKAGES_EOF
+            """.trimIndent()
+        )
         Unit
     }
 
