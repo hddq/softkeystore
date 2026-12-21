@@ -1,5 +1,5 @@
 id=softkeystore
-name=softkeystore
+name=SoftKeystore
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=hddq

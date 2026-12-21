@@ -1,5 +1,5 @@
 {
-  description = "softkeystore: backupable software KeyMint for Android apps";
+  description = "SoftKeystore: backupable software KeyMint for Android apps";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
