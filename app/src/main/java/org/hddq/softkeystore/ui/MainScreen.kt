@@ -414,7 +414,7 @@ private fun AppRow(
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         verticalAlignment = Alignment.CenterVertically,
         colors = expressiveListItemColors(),
-        leadingContent = { AppIcon(app.packageName) },
+        leadingContent = { AppIcon(app.packageName, app.apkPath) },
         trailingContent = {
             Switch(
                 checked = app.enabled,
@@ -425,9 +425,21 @@ private fun AppRow(
                 } else null
             )
         },
-        supportingContent = { Text(keySummary(app.keys), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(appSummary(app), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         content = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     )
+}
+
+@Composable
+private fun appSummary(app: AppItem): String {
+    val keys = keySummary(app.keys)
+    if (app.otherProfiles.isEmpty()) return keys
+    val profiles = app.otherProfiles.joinToString(", ")
+    val where = stringResource(
+        if (app.notInThisProfile) R.string.apps_only_in_profiles else R.string.apps_also_in_profiles,
+        profiles
+    )
+    return where + stringResource(R.string.apps_keys_separator) + keys
 }
 
 @Composable
@@ -441,14 +453,17 @@ private fun keySummary(keys: KeyCounts?): String {
 }
 
 @Composable
-private fun AppIcon(packageName: String, modifier: Modifier = Modifier) {
+private fun AppIcon(packageName: String, apkPath: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val size = 40.dp
-    val icon by produceState<ImageBitmap?>(initialValue = null, packageName) {
+    val icon by produceState<ImageBitmap?>(initialValue = null, packageName, apkPath) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val px = (size.value * context.resources.displayMetrics.density).toInt()
-                context.packageManager.getApplicationIcon(packageName).toBitmap(px, px).asImageBitmap()
+                val pm = context.packageManager
+                // An app only in another profile can't be looked up here: read its APK.
+                val info = apkPath?.let { archiveInfo(pm, it) } ?: pm.getApplicationInfo(packageName, 0)
+                info.loadIcon(pm).toBitmap(px, px).asImageBitmap()
             }.getOrNull()
         }
     }

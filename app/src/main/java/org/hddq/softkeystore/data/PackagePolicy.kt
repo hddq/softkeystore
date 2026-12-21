@@ -90,7 +90,8 @@ data class PackagePolicy(
     }
 
     companion object {
-        private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+        // Android package names usually have a dot, but some system ones (`android`) don't.
+        private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*$")
         private val HEADER = """
             # One package name per line. New keys of these apps are created
             # in the software KeyMint; applied within a few seconds.

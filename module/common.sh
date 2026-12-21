@@ -74,11 +74,16 @@ sync_appids() {
   fi
   old=$(cat "$APPIDS" 2>/dev/null)
   [ -f "$APPIDS" ] && [ "$new" = "$old" ] && return 0
-  printf '%s\n' "$new" > "$APPIDS.tmp"
-  chown keystore:keystore "$APPIDS.tmp"
-  chmod 600 "$APPIDS.tmp"
-  mv -f "$APPIDS.tmp" "$APPIDS"
-  restorecon "$APPIDS"
+  # Fail if any step fails, so the watcher tries again instead of trusting a stale file.
+  if ! { printf '%s\n' "$new" > "$APPIDS.tmp" &&
+    chown keystore:keystore "$APPIDS.tmp" &&
+    chmod 600 "$APPIDS.tmp" &&
+    mv -f "$APPIDS.tmp" "$APPIDS" &&
+    restorecon "$APPIDS"; }; then
+    rm -f "$APPIDS.tmp"
+    log "writing app ids failed"
+    return 1
+  fi
   log "app ids: $(echo $new)"
 }
 
