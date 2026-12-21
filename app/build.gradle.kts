@@ -53,6 +53,11 @@ android {
     }
 
     buildTypes {
+        // Development builds (local and CI) go in the dev zip: same dev key everywhere, so
+        // any build can update any other, and dev zips stay reproducible.
+        debug {
+            signingConfig = signingConfigs.getByName("dev")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

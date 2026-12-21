@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Assemble the flashable module zip from a finished build. Run inside `nix develop`.
 # usage: package.sh [out-dir]       Byte-identical for the same commit and toolchain.
-# SKS_RELEASE=1 for a release version (see version.sh).
+# SKS_RELEASE=1 for a release: release version (see version.sh) and the release APK
+# (:app:assembleRelease); otherwise the debug APK (:app:assembleDebug).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$ROOT/out}
@@ -23,7 +24,8 @@ cp "$REL/libsks_keystore.so" "$STAGE/lib/"
 cp "$REL/sks-inject" "$STAGE/bin/"
 mkdir -p "$STAGE/system/bin"
 cp "$REL/softkeystore" "$STAGE/system/bin/"
-cp app/build/outputs/apk/release/app-release.apk "$STAGE/softkeystore.apk"
+if [ "${SKS_RELEASE:-}" = 1 ]; then APK=app/build/outputs/apk/release/app-release.apk; else APK=app/build/outputs/apk/debug/app-debug.apk; fi
+cp "$APK" "$STAGE/softkeystore.apk"
 cp LICENSE "$STAGE/" 2>/dev/null || true
 find "$STAGE" -exec touch -h -d "@$EPOCH" {} +
 find "$STAGE" -type f -exec chmod 0644 {} +
