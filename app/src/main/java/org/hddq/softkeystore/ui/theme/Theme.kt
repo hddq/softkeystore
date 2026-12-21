@@ -117,7 +117,7 @@ private fun resolveDynamicDarkColorScheme(context: Context): ColorScheme {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SoftkeystoreTheme(
+fun SoftKeystoreTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit

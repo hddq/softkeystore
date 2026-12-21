@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import org.hddq.softkeystore.ui.MainScreen
 import org.hddq.softkeystore.ui.MainViewModel
-import org.hddq.softkeystore.ui.theme.SoftkeystoreTheme
+import org.hddq.softkeystore.ui.theme.SoftKeystoreTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            SoftkeystoreTheme {
+            SoftKeystoreTheme {
                 MainScreen(viewModel)
             }
         }

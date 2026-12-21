@@ -1,10 +1,10 @@
-# softkeystore
+# SoftKeystore
 
 A software stand-in for your phone's secure keystore, so apps that lock their data to your phone can be backed up and restored on another one.
 
-softkeystore is a free, open-source root module for Android 12 and newer. You pick the apps; their keys are then kept in software, where your backup can reach them.
+SoftKeystore is a free, open-source root module for Android 12 and newer. You pick the apps; their keys are then kept in software, where your backup can reach them.
 
-> **Experimental.** softkeystore is new and has been tested on a few phones only. Keep another way back into your important accounts.
+> **Experimental.** SoftKeystore is new and has been tested on a few phones only. Keep another way back into your important accounts.
 
 ## 🔑 Why
 
@@ -39,8 +39,8 @@ Keys kept in software are less protected than keys in the secure hardware. Read 
 
 1. Download the latest `softkeystore-*.zip` from [Releases](https://github.com/hddq/softkeystore/releases).
 2. Install it in your root manager (in Magisk: Modules → Install from storage), then reboot.
-3. Grant superuser access to the **softkeystore** app, which the module installs for you.
-4. Open the softkeystore app and turn on the apps you want to back up. Turn an app on **before** you log in to it: only keys it creates from then on are kept in software.
+3. Grant superuser access to the **SoftKeystore** app, which the module installs for you.
+4. Open the SoftKeystore app and turn on the apps you want to back up. Turn an app on **before** you log in to it: only keys it creates from then on are kept in software.
 
 Updates appear in your root manager like for any other module.
 
@@ -50,11 +50,11 @@ Updates appear in your root manager like for any other module.
 
 For now this needs a [Restoid](https://github.com/hddq/restoid) pre-release (beta) build; stable releases will follow.
 
-Restoid backs up and restores everything for you: the identity, each app's keys and its data, in the right order. Turn on **Software keys** for your apps and back up the **Softkeystore identity**, then restore both on the new phone.
+Restoid backs up and restores everything for you: the identity, each app's keys and its data, in the right order. Turn on **Software keys** for your apps and back up the **SoftKeystore identity**, then restore both on the new phone.
 
 ### With any other backup app
 
-softkeystore works with any backup app, as long as you move the identity and the keys yourself. In a root shell (`su`):
+SoftKeystore works with any backup app, as long as you move the identity and the keys yourself. In a root shell (`su`):
 
 **On the old phone**
 
@@ -65,9 +65,9 @@ softkeystore export /sdcard/keys.json com.example.app # for each app, or --all
 
 Then back up the apps with your backup app, and keep both files somewhere safe.
 
-**On the new phone**, with softkeystore installed:
+**On the new phone**, with SoftKeystore installed:
 
-1. Import the identity **before you turn on or use any app** in softkeystore:
+1. Import the identity **before you turn on or use any app** in SoftKeystore:
    ```sh
    softkeystore identity import /sdcard/identity
    ```
@@ -76,20 +76,20 @@ Then back up the apps with your backup app, and keep both files somewhere safe.
    ```sh
    softkeystore import /sdcard/keys.json com.example.app
    ```
-4. Turn the app on in softkeystore, so its future keys stay backupable too.
+4. Turn the app on in SoftKeystore, so its future keys stay backupable too.
 
 Some apps also tie their data to their Android ID (SSAID) and need it restored as well. Swift Backup and Restoid can restore it; as far as I know, Neo Backup can't.
 
 ## 🔧 Troubleshooting
 
 - **A restored app doesn't start or keeps crashing.** Its keys didn't come along. Clear the app's data and set it up again.
-- **Fingerprint unlock is off after a restore, or can't be turned on.** Fingerprint keys can't be kept in software, so they don't come back with a restore. Turn the app off in softkeystore, so its new keys go to the secure hardware, then unlock the app another way (PIN or master password) and turn fingerprint unlock on again. If the app still refuses, reboot the phone and try again. The keys the app already has in software keep working and are still backed up.
+- **Fingerprint unlock is off after a restore, or can't be turned on.** Fingerprint keys can't be kept in software, so they don't come back with a restore. Turn the app off in SoftKeystore, so its new keys go to the secure hardware, then unlock the app another way (PIN or master password) and turn fingerprint unlock on again. If the app still refuses, reboot the phone and try again. The keys the app already has in software keep working and are still backed up.
 - **The app says "Software keystore failed".** Keys can't be kept in software right now, so new keys go to the secure hardware. The message says why; please [open an issue](https://github.com/hddq/softkeystore/issues) with it.
-- **The identity import is refused.** The phone already has software keys made with another identity. Clear the data of the apps that have software keys (the softkeystore app lists them), then import again.
+- **The identity import is refused.** The phone already has software keys made with another identity. Clear the data of the apps that have software keys (the SoftKeystore app lists them), then import again.
 
 ## 🛑 Before you remove the module
 
-Removing or disabling softkeystore makes every software key unreadable, so the apps you turned on lose what those keys protect. Turn those apps off first, then clear their data and set them up again: Android deletes an app's keys with its data, and the new ones go to the secure hardware.
+Removing or disabling SoftKeystore makes every software key unreadable, so the apps you turned on lose what those keys protect. Turn those apps off first, then clear their data and set them up again: Android deletes an app's keys with its data, and the new ones go to the secure hardware.
 
 ## 📜 License
 

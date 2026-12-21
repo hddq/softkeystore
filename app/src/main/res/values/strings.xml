@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Softkeystore</string>
+    <string name="app_name">SoftKeystore</string>
 
     <string name="root_required_title">Root access required</string>
-    <string name="root_required_subtitle">Grant root to Softkeystore in Magisk, then try again.</string>
+    <string name="root_required_subtitle">Grant root to SoftKeystore in Magisk, then try again.</string>
     <string name="action_try_again">Try again</string>
 
     <string name="section_module">Module</string>
@@ -18,7 +18,7 @@
     <string name="module_disabled">Disabled</string>
     <string name="module_disabled_detail">The module is disabled in Magisk. Software keys can’t be used until it is enabled again.</string>
     <string name="module_not_installed">Not installed</string>
-    <string name="module_not_installed_detail">Install the softkeystore module in Magisk.</string>
+    <string name="module_not_installed_detail">Install the SoftKeystore module in Magisk.</string>
     <string name="module_warning">Disabling or removing the module makes every software key unreadable. Apps then lose whatever those keys protect.</string>
 
     <string name="section_identity">Identity</string>
@@ -57,7 +57,7 @@
 
     <string name="message_identity_exported">Identity exported</string>
     <string name="message_identity_imported">Identity imported</string>
-    <string name="error_not_identity">This file is not a softkeystore identity</string>
+    <string name="error_not_identity">This file is not a SoftKeystore identity</string>
     <string name="error_identity_keys_exist">Can’t import: this phone already has software keys, and they would become unreadable</string>
     <string name="error_command">Failed: %1$s</string>
 </resources>
