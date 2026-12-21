@@ -41,7 +41,7 @@ jobs:
         run: nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
 
       - name: Build companion app
-        run: nix develop --command ./gradlew --no-daemon :app:assembleRelease
+        run: nix develop --command ./gradlew --no-daemon :app:assembleDebug
 
       - name: Package
         run: nix develop --command ./scripts/package.sh out
