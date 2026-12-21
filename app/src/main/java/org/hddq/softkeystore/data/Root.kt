@@ -86,12 +86,14 @@ object Root {
     suspend fun writePackagePolicy(policy: PackagePolicy) = withContext(Dispatchers.IO) {
         val content = policy.format().trimEnd('\n')
         val dir = PACKAGES.substringBeforeLast('/')
+        // Joined by hand: the heredoc's closing line must start at column 0, and trimIndent()
+        // strips nothing once the multi-line content is interpolated.
         run(
-            """
-            mkdir -p $dir && cat <<'SKS_PACKAGES_EOF' > $PACKAGES.tmp && mv -f $PACKAGES.tmp $PACKAGES
-            $content
-            SKS_PACKAGES_EOF
-            """.trimIndent()
+            listOf(
+                "mkdir -p $dir && cat <<'SKS_PACKAGES_EOF' > $PACKAGES.tmp && mv -f $PACKAGES.tmp $PACKAGES",
+                content,
+                "SKS_PACKAGES_EOF",
+            ).joinToString("\n")
         )
         Unit
     }
