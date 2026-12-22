@@ -42,8 +42,12 @@
     <string name="import_action">Import</string>
 
     <string name="section_apps">Apps</string>
+    <string name="apps_include_new">Include newly installed apps</string>
+    <string name="apps_include_new_detail">Automatically switch on apps installed in the future, in every profile</string>
     <string name="apps_empty">No apps installed</string>
     <string name="apps_no_keys">No keys</string>
+    <string name="apps_only_in_profiles">Only in profile %1$s</string>
+    <string name="apps_also_in_profiles">Also in profile %1$s</string>
     <plurals name="apps_software_keys">
         <item quantity="one">%d software key</item>
         <item quantity="other">%d software keys</item>

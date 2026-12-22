@@ -5,7 +5,8 @@ MODDIR=${0%/*}
 . "$MODDIR/common.sh"
 
 watch() {
-  last_sync=0
+  last_sig=""
+  retry_ticks=0
   while true; do
     pid=$(pidof keystore2)
     if [ -n "$pid" ] && ! injected "$pid"; then
@@ -13,10 +14,24 @@ watch() {
       while ! keystore2_ready; do sleep 0.05; done
       inject_into "$pid"
     fi
-    now=$(date +%s)
-    if [ $((now - last_sync)) -ge 2 ]; then
-      sync_appids
-      last_sync=$now
+    sig=$(stat -c '%i %Y %s' "$PACKAGES" "$PACKAGES_LIST" 2>/dev/null)
+    if [ -z "$sig" ]; then
+      if [ "$retry_ticks" -le 0 ]; then
+        sync_appids
+        retry_ticks=10
+      else
+        retry_ticks=$((retry_ticks - 1))
+      fi
+    elif [ "$sig" != "$last_sig" ]; then
+      if [ "$retry_ticks" -le 0 ]; then
+        if sync_appids; then
+          last_sig=$sig
+        else
+          retry_ticks=5
+        fi
+      else
+        retry_ticks=$((retry_ticks - 1))
+      fi
     fi
     sleep 0.2
   done

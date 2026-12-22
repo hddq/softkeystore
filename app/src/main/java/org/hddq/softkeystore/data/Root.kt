@@ -33,7 +33,8 @@ object Root {
     private const val STATE_DIR = "/data/misc/keystore/softkeystore"
     // Absolute path: /system/bin/softkeystore only exists after the first reboot.
     private const val CLI = "$MODULE/system/bin/softkeystore"
-    private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+    /** Prints the id of every Android user (profile), one per line. */
+    private const val USERS = "pm list users | sed -n 's/.*UserInfo{\\([0-9]*\\):.*/\\1/p'"
 
     suspend fun isGranted(): Boolean = withContext(Dispatchers.IO) {
         Shell.getShell().isRoot
@@ -79,33 +80,68 @@ object Root {
         }
     }
 
-    /** Packages whose new keys go to the software keystore. */
-    suspend fun enabledPackages(): Set<String> = withContext(Dispatchers.IO) {
-        run("cat $PACKAGES 2>/dev/null; true")
-            .map { it.substringBefore('#').trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+    /** Policy for which apps' new keys go to the software keystore. */
+    suspend fun packagePolicy(): PackagePolicy = withContext(Dispatchers.IO) {
+        PackagePolicy.parse(run("cat $PACKAGES 2>/dev/null; true"))
     }
 
-    suspend fun setEnabled(packageName: String, enabled: Boolean) = withContext(Dispatchers.IO) {
-        require(PACKAGE_NAME.matches(packageName)) { "invalid package name" }
-        val script = if (enabled) {
-            "mkdir -p ${PACKAGES.substringBeforeLast('/')}; grep -qxF '$packageName' $PACKAGES 2>/dev/null || echo '$packageName' >> $PACKAGES"
-        } else {
-            "grep -vxF '$packageName' $PACKAGES > $PACKAGES.tmp; mv -f $PACKAGES.tmp $PACKAGES"
-        }
-        run(script)
+    suspend fun writePackagePolicy(policy: PackagePolicy) = withContext(Dispatchers.IO) {
+        val content = policy.format().trimEnd('\n')
+        val dir = PACKAGES.substringBeforeLast('/')
+        // Joined by hand: the heredoc's closing line must start at column 0, and trimIndent()
+        // strips nothing once the multi-line content is interpolated.
+        run(
+            listOf(
+                "mkdir -p $dir && cat <<'SKS_PACKAGES_EOF' > $PACKAGES.tmp && mv -f $PACKAGES.tmp $PACKAGES",
+                content,
+                "SKS_PACKAGES_EOF",
+            ).joinToString("\n")
+        )
         Unit
     }
 
-    /** Key counts per package, for every app that has keys. */
+    /**
+     * Key counts per package, for every app that has keys, summed over all Android users
+     * (profiles): the module serves an app in every profile it is installed in.
+     */
     suspend fun keyCounts(): Map<String, KeyCounts> = withContext(Dispatchers.IO) {
-        run("$CLI status").mapNotNull { line ->
+        val counts = mutableMapOf<String, KeyCounts>()
+        run("for u in $(${USERS}); do $CLI status --user \$u; done").forEach { line ->
             val f = line.split(' ')
-            if (f.size != 3) return@mapNotNull null
-            val soft = f[1].toIntOrNull() ?: return@mapNotNull null
-            val hard = f[2].toIntOrNull() ?: return@mapNotNull null
-            f[0] to KeyCounts(soft, hard)
+            if (f.size != 3) return@forEach
+            val soft = f[1].toIntOrNull() ?: return@forEach
+            val hard = f[2].toIntOrNull() ?: return@forEach
+            val old = counts[f[0]] ?: KeyCounts(0, 0)
+            counts[f[0]] = KeyCounts(old.software + soft, old.hardware + hard)
+        }
+        counts
+    }
+
+    /**
+     * Third-party apps of every Android user (profile), with the users each is installed in:
+     * the same set the module's `*` covers.
+     */
+    suspend fun thirdPartyApps(): Map<String, Set<Int>> = withContext(Dispatchers.IO) {
+        val users = mutableMapOf<String, MutableSet<Int>>()
+        run("for u in $(${USERS}); do cmd package list packages -3 --user \$u | sed \"s/^package:/\$u /\"; done")
+            .forEach { line ->
+                val (user, pkg) = line.trim().split(' ').takeIf { it.size == 2 } ?: return@forEach
+                users.getOrPut(pkg) { mutableSetOf() } += user.toIntOrNull() ?: return@forEach
+            }
+        users
+    }
+
+    /**
+     * Base APK path of each of [packages] (installed in [user]). Apps can't look up apps that
+     * are only in other profiles, but any app can read their APK for the label and icon.
+     */
+    suspend fun apkPaths(packages: Map<String, Int>): Map<String, String> = withContext(Dispatchers.IO) {
+        if (packages.isEmpty()) return@withContext emptyMap()
+        packages.filterKeys { PackagePolicy.isValidPackageName(it) }.mapNotNull { (pkg, user) ->
+            run("pm path --user $user $pkg 2>/dev/null; true")
+                .map { it.removePrefix("package:").trim() }
+                .firstOrNull { it.endsWith("/base.apk") }
+                ?.let { pkg to it }
         }.toMap()
     }
 

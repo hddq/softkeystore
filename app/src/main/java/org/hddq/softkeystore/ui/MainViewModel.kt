@@ -2,6 +2,7 @@ package org.hddq.softkeystore.ui
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -14,11 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.hddq.softkeystore.R
 import org.hddq.softkeystore.data.IdentityFile
 import org.hddq.softkeystore.data.KeyCounts
 import org.hddq.softkeystore.data.ModuleState
+import org.hddq.softkeystore.data.PackagePolicy
 import org.hddq.softkeystore.data.Root
 import org.hddq.softkeystore.data.RootCommandException
 
@@ -29,6 +33,13 @@ data class AppItem(
     val label: String,
     val enabled: Boolean,
     val keys: KeyCounts?,
+    val isSystem: Boolean = false,
+    /** Other profiles the app is installed in, besides this one. */
+    val otherProfiles: List<Int> = emptyList(),
+    /** Installed only in other profiles, not in the one this app runs in. */
+    val notInThisProfile: Boolean = false,
+    /** APK to read the label and icon from, for an app this profile can't look up. */
+    val apkPath: String? = null,
 )
 
 data class UiState(
@@ -36,6 +47,8 @@ data class UiState(
     val module: ModuleState? = null,
     /** Null while loading. */
     val apps: List<AppItem>? = null,
+    val includeNewApps: Boolean = false,
+    val includeNewAppsPending: Boolean = false,
     /** Apps whose toggle is being written. */
     val pendingToggles: Set<String> = emptySet(),
     val identityBusy: Boolean = false,
@@ -57,6 +70,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Set while the export file picker is open; never saved. */
     private var exportPassword: CharArray? = null
     private var importFile: ByteArray? = null
+    private val policyMutex = Mutex()
+
+    /**
+     * Apps of every profile the module can serve: each third-party app of any Android user,
+     * plus explicitly included system apps. [isSystem] means "not covered by `*`", exactly as
+     * the module decides it.
+     */
+    private data class InstalledApp(
+        val packageName: String,
+        val label: String,
+        val isSystem: Boolean,
+        /** Android users (profiles) the app is installed in; empty for system apps. */
+        val users: Set<Int>,
+        val apkPath: String?,
+    )
 
     fun refresh() {
         viewModelScope.launch {
@@ -68,38 +96,95 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val module = Root.moduleState()
                 val counts = if (module is ModuleState.NotInstalled) emptyMap() else Root.keyCounts()
-                val enabled = Root.enabledPackages()
-                val apps = installedApps(enabled).map { (pkg, label) ->
-                    AppItem(pkg, label, pkg in enabled, counts[pkg])
+                policyMutex.withLock {
+                    val policy = Root.packagePolicy()
+                    val apps = installedApps(policy).map { app ->
+                        AppItem(
+                            packageName = app.packageName,
+                            label = app.label,
+                            enabled = policy.isEnabled(app.packageName, app.isSystem),
+                            keys = counts[app.packageName],
+                            isSystem = app.isSystem,
+                            otherProfiles = (app.users - currentUser).sorted(),
+                            notInThisProfile = app.users.isNotEmpty() && currentUser !in app.users,
+                            apkPath = app.apkPath,
+                        )
+                    }
+                    _state.update { it.copy(module = module, apps = apps, includeNewApps = policy.includeNewApps) }
                 }
-                _state.update { it.copy(module = module, apps = apps) }
             }.onFailure { e -> fail(e) }
         }
     }
 
-    /** User apps, plus any enabled app; (package, label) sorted by label. */
-    private suspend fun installedApps(enabled: Set<String>): List<Pair<String, String>> =
-        withContext(Dispatchers.IO) {
-            val pm = getApplication<Application>().packageManager
-            val self = getApplication<Application>().packageName
-            pm.getInstalledApplications(0)
-                .filter { it.packageName != self }
-                .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 || it.packageName in enabled }
-                .map { it.packageName to pm.getApplicationLabel(it).toString() }
-                .sortedBy { it.second.lowercase() }
-        }
+    private val currentUser = android.os.Process.myUid() / 100_000
 
-    fun setEnabled(packageName: String, enabled: Boolean) {
+    private suspend fun installedApps(policy: PackagePolicy): List<InstalledApp> {
+        val thirdParty = Root.thirdPartyApps()
+        val self = getApplication<Application>().packageName
+        val pm = getApplication<Application>().packageManager
+        val infos = withContext(Dispatchers.IO) {
+            pm.getInstalledApplications(0).associateBy { it.packageName }
+        }
+        // Apps installed only in other profiles: this profile can't look them up, so read
+        // their label from the APK.
+        val elsewhere = thirdParty.filterKeys { it !in infos && it != self }.mapValues { it.value.first() }
+        val apks = Root.apkPaths(elsewhere)
+        return withContext(Dispatchers.IO) {
+            (thirdParty.keys + policy.included)
+                .filter { it != self && (it in thirdParty || it in infos) }
+                .map { pkg ->
+                    val apk = apks[pkg]
+                    val info = infos[pkg] ?: apk?.let { archiveInfo(pm, it) }
+                    val label = info?.let { pm.getApplicationLabel(it).toString() } ?: pkg
+                    InstalledApp(pkg, label, isSystem = pkg !in thirdParty, users = thirdParty[pkg].orEmpty(), apkPath = apk)
+                }
+                .sortedBy { it.label.lowercase() }
+        }
+    }
+
+    /** [app] is the row as shown: its isSystem decides whether turning it off under * needs `!`. */
+    fun setEnabled(app: AppItem, enabled: Boolean) {
+        val packageName = app.packageName
         _state.update { it.copy(pendingToggles = it.pendingToggles + packageName) }
         viewModelScope.launch {
-            runCatching { Root.setEnabled(packageName, enabled) }
-                .onSuccess {
-                    _state.update { s ->
-                        s.copy(apps = s.apps?.map { if (it.packageName == packageName) it.copy(enabled = enabled) else it })
-                    }
+            runCatching {
+                policyMutex.withLock {
+                    // From the file, not a copy: a change made since the screen loaded stays.
+                    // The row's own classification, not a fresh lookup: an app uninstalled while the
+                    // screen is open would look like a system app and get no `!` line.
+                    val next = Root.packagePolicy().withAppEnabled(packageName, enabled, app.isSystem)
+                    Root.writePackagePolicy(next)
+                    show(next)
                 }
-                .onFailure { e -> fail(e) }
+            }.onFailure { e -> fail(e) }
             _state.update { it.copy(pendingToggles = it.pendingToggles - packageName) }
+        }
+    }
+
+    /** Shows every switch as [policy] has it, including changes made to the file meanwhile. */
+    private fun show(policy: PackagePolicy) = _state.update { s ->
+        s.copy(
+            includeNewApps = policy.includeNewApps,
+            apps = s.apps?.map { it.copy(enabled = policy.isEnabled(it.packageName, it.isSystem)) },
+        )
+    }
+
+    fun setIncludeNewApps(enabled: Boolean) {
+        _state.update { it.copy(includeNewAppsPending = true) }
+        viewModelScope.launch {
+            runCatching {
+                policyMutex.withLock {
+                    // The apps installed now, in every profile, not the list the screen shows:
+                    // an app installed since then keeps its state too.
+                    val installed = Root.thirdPartyApps().keys - getApplication<Application>().packageName
+                    val next = Root.packagePolicy().withIncludeNewApps(enabled, installed)
+                    Root.writePackagePolicy(next)
+                    // Before the switch unlocks, so a second tap reverses the new mode.
+                    show(next)
+                }
+            }.onFailure { e -> fail(e) }
+            _state.update { it.copy(includeNewAppsPending = false) }
+            refresh()
         }
     }
 
@@ -204,3 +289,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _messages.send(message)
     }
 }
+
+/** The [ApplicationInfo] of an APK file, set up so its label and icon load from that file. */
+internal fun archiveInfo(pm: PackageManager, apkPath: String): ApplicationInfo? =
+    pm.getPackageArchiveInfo(apkPath, 0)?.applicationInfo?.apply {
+        sourceDir = apkPath
+        publicSourceDir = apkPath
+    }

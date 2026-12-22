@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Upload
@@ -54,6 +55,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -175,6 +177,7 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                 contentPadding = padding,
                 onExport = { showExportSheet = true },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onToggleIncludeNewApps = viewModel::setIncludeNewApps,
                 onToggle = viewModel::setEnabled
             )
         }
@@ -206,7 +209,8 @@ private fun Content(
     contentPadding: PaddingValues,
     onExport: () -> Unit,
     onImport: () -> Unit,
-    onToggle: (String, Boolean) -> Unit,
+    onToggleIncludeNewApps: (Boolean) -> Unit,
+    onToggle: (AppItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val moduleInstalled = state.module != null && state.module != ModuleState.NotInstalled
@@ -235,6 +239,14 @@ private fun Content(
         item(key = "apps-header") {
             ExpressiveSectionHeader(title = stringResource(R.string.section_apps))
         }
+        item(key = "include-new-apps") {
+            IncludeNewAppsRow(
+                checked = state.includeNewApps,
+                enabled = moduleInstalled && state.apps != null && !state.includeNewAppsPending,
+                onToggle = onToggleIncludeNewApps,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
         val apps = state.apps
         when {
             apps == null -> item(key = "apps-loading") {
@@ -254,8 +266,8 @@ private fun Content(
                     app = app,
                     index = index,
                     count = apps.size,
-                    enabled = moduleInstalled && app.packageName !in state.pendingToggles,
-                    onToggle = { onToggle(app.packageName, it) },
+                    enabled = moduleInstalled && !state.includeNewAppsPending && app.packageName !in state.pendingToggles,
+                    onToggle = { onToggle(app, it) },
                     modifier = Modifier.padding(bottom = if (index < apps.lastIndex) ListItemDefaults.SegmentedGap else 0.dp)
                 )
             }
@@ -351,6 +363,42 @@ private fun IdentitySection(
 }
 
 @Composable
+private fun IncludeNewAppsRow(
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SegmentedListItem(
+        onClick = { onToggle(!checked) },
+        enabled = enabled,
+        modifier = modifier,
+        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+        verticalAlignment = Alignment.CenterVertically,
+        colors = expressiveListItemColors(),
+        leadingContent = {
+            Icon(
+                imageVector = Icons.Outlined.InstallMobile,
+                contentDescription = null,
+                tint = if (checked && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+            )
+        },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onToggle,
+                enabled = enabled,
+                thumbContent = if (checked) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                } else null
+            )
+        },
+        supportingContent = { Text(stringResource(R.string.apps_include_new_detail)) },
+        content = { Text(stringResource(R.string.apps_include_new)) }
+    )
+}
+
+@Composable
 private fun AppRow(
     app: AppItem,
     index: Int,
@@ -366,7 +414,7 @@ private fun AppRow(
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         verticalAlignment = Alignment.CenterVertically,
         colors = expressiveListItemColors(),
-        leadingContent = { AppIcon(app.packageName) },
+        leadingContent = { AppIcon(app.packageName, app.apkPath) },
         trailingContent = {
             Switch(
                 checked = app.enabled,
@@ -377,9 +425,21 @@ private fun AppRow(
                 } else null
             )
         },
-        supportingContent = { Text(keySummary(app.keys), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(appSummary(app), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         content = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     )
+}
+
+@Composable
+private fun appSummary(app: AppItem): String {
+    val keys = keySummary(app.keys)
+    if (app.otherProfiles.isEmpty()) return keys
+    val profiles = app.otherProfiles.joinToString(", ")
+    val where = stringResource(
+        if (app.notInThisProfile) R.string.apps_only_in_profiles else R.string.apps_also_in_profiles,
+        profiles
+    )
+    return where + stringResource(R.string.apps_keys_separator) + keys
 }
 
 @Composable
@@ -393,14 +453,17 @@ private fun keySummary(keys: KeyCounts?): String {
 }
 
 @Composable
-private fun AppIcon(packageName: String, modifier: Modifier = Modifier) {
+private fun AppIcon(packageName: String, apkPath: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val size = 40.dp
-    val icon by produceState<ImageBitmap?>(initialValue = null, packageName) {
+    val icon by produceState<ImageBitmap?>(initialValue = null, packageName, apkPath) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val px = (size.value * context.resources.displayMetrics.density).toInt()
-                context.packageManager.getApplicationIcon(packageName).toBitmap(px, px).asImageBitmap()
+                val pm = context.packageManager
+                // An app only in another profile can't be looked up here: read its APK.
+                val info = apkPath?.let { archiveInfo(pm, it) } ?: pm.getApplicationInfo(packageName, 0)
+                info.loadIcon(pm).toBitmap(px, px).asImageBitmap()
             }.getOrNull()
         }
     }
