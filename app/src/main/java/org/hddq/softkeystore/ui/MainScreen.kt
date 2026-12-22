@@ -210,7 +210,7 @@ private fun Content(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onToggleIncludeNewApps: (Boolean) -> Unit,
-    onToggle: (String, Boolean) -> Unit,
+    onToggle: (AppItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val moduleInstalled = state.module != null && state.module != ModuleState.NotInstalled
@@ -267,7 +267,7 @@ private fun Content(
                     index = index,
                     count = apps.size,
                     enabled = moduleInstalled && !state.includeNewAppsPending && app.packageName !in state.pendingToggles,
-                    onToggle = { onToggle(app.packageName, it) },
+                    onToggle = { onToggle(app, it) },
                     modifier = Modifier.padding(bottom = if (index < apps.lastIndex) ListItemDefaults.SegmentedGap else 0.dp)
                 )
             }

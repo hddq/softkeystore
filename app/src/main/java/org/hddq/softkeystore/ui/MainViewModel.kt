@@ -142,14 +142,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setEnabled(packageName: String, enabled: Boolean) {
+    /** [app] is the row as shown: its isSystem decides whether turning it off under * needs `!`. */
+    fun setEnabled(app: AppItem, enabled: Boolean) {
+        val packageName = app.packageName
         _state.update { it.copy(pendingToggles = it.pendingToggles + packageName) }
         viewModelScope.launch {
             runCatching {
                 policyMutex.withLock {
                     // From the file, not a copy: a change made since the screen loaded stays.
-                    val isSystem = packageName !in Root.thirdPartyApps()
-                    val next = Root.packagePolicy().withAppEnabled(packageName, enabled, isSystem)
+                    // The row's own classification, not a fresh lookup: an app uninstalled while the
+                    // screen is open would look like a system app and get no `!` line.
+                    val next = Root.packagePolicy().withAppEnabled(packageName, enabled, app.isSystem)
                     Root.writePackagePolicy(next)
                     show(next)
                 }
