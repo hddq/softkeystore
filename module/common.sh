@@ -36,7 +36,10 @@ sync_appids() {
     # PackageManagerService is not up yet during post-fs-data; leave the
     # existing appids file intact until service.sh runs once it is ready.
     package_ready || return 1
-    user_pkgs=$(cmd package list packages -3 2>/dev/null) || return 1
+    # Every user (profile) by name: without --user, Android 12 lists only the main one.
+    users=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):.*/\1/p')
+    [ -n "$users" ] || return 1
+    user_pkgs=$(for u in $users; do cmd package list packages -3 --user "$u" || exit 1; done 2>/dev/null) || return 1
     new=$(printf '%s\n' "$user_pkgs" | awk -v self="$SELF_PKG" -v cfg="$PACKAGES" -v plist="$PACKAGES_LIST" '
       BEGIN {
         exc[self] = 1
@@ -73,7 +76,8 @@ sync_appids() {
     ' "$PACKAGES" "$PACKAGES_LIST" | sort -un)
   fi
   old=$(cat "$APPIDS" 2>/dev/null)
-  [ -f "$APPIDS" ] && [ "$new" = "$old" ] && return 0
+  # Unchanged: still restore the label, in case an earlier attempt failed after the mv.
+  [ -f "$APPIDS" ] && [ "$new" = "$old" ] && { restorecon "$APPIDS"; return; }
   # Fail if any step fails, so the watcher tries again instead of trusting a stale file.
   if ! { printf '%s\n' "$new" > "$APPIDS.tmp" &&
     chown keystore:keystore "$APPIDS.tmp" &&

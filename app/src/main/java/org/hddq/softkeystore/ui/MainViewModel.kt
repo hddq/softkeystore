@@ -151,13 +151,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val isSystem = packageName !in Root.thirdPartyApps()
                     val next = Root.packagePolicy().withAppEnabled(packageName, enabled, isSystem)
                     Root.writePackagePolicy(next)
-                    _state.update { s ->
-                        s.copy(apps = s.apps?.map { if (it.packageName == packageName) it.copy(enabled = enabled) else it })
-                    }
+                    show(next)
                 }
             }.onFailure { e -> fail(e) }
             _state.update { it.copy(pendingToggles = it.pendingToggles - packageName) }
         }
+    }
+
+    /** Shows every switch as [policy] has it, including changes made to the file meanwhile. */
+    private fun show(policy: PackagePolicy) = _state.update { s ->
+        s.copy(
+            includeNewApps = policy.includeNewApps,
+            apps = s.apps?.map { it.copy(enabled = policy.isEnabled(it.packageName, it.isSystem)) },
+        )
     }
 
     fun setIncludeNewApps(enabled: Boolean) {
@@ -170,6 +176,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val installed = Root.thirdPartyApps().keys - getApplication<Application>().packageName
                     val next = Root.packagePolicy().withIncludeNewApps(enabled, installed)
                     Root.writePackagePolicy(next)
+                    // Before the switch unlocks, so a second tap reverses the new mode.
+                    show(next)
                 }
             }.onFailure { e -> fail(e) }
             _state.update { it.copy(includeNewAppsPending = false) }
