@@ -108,7 +108,7 @@ object Root {
     suspend fun keyCountsByUser(): Map<String, Map<Int, KeyCounts>> = withContext(Dispatchers.IO) {
         val counts = mutableMapOf<String, MutableMap<Int, KeyCounts>>()
         run(
-            "(for u in \$(${USERS}); do out=\$($CLI status --user \$u) || exit \$?; [ -n \"\$out\" ] && printf '%s\\n' \"\$out\" | sed \"s/^/\$u /\"; done)"
+            "(for u in \$(${USERS}); do out=\$($CLI status --user \$u) || exit \$?; if [ -n \"\$out\" ]; then printf '%s\\n' \"\$out\" | sed \"s/^/\$u /\"; fi; done)"
         ).forEach { line ->
             val f = line.split(' ')
             if (f.size != 4) return@forEach

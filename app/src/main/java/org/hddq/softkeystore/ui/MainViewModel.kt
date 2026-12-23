@@ -70,6 +70,8 @@ data class UiState(
     val importNeedsPassword: Boolean = false,
     val importWrongPassword: Boolean = false,
     val keysBusy: Boolean = false,
+    /** Profiles that currently have at least one software key (across all apps). */
+    val softwareKeyProfiles: List<Int> = emptyList(),
     /** A keys JSON file was picked for bulk import. */
     val bulkImport: BulkKeysImport? = null,
 )
@@ -90,12 +92,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Set while the export file picker is open; never saved. */
     private var exportPassword: CharArray? = null
     private var importFile: ByteArray? = null
-
-    private data class PendingKeysExport(val user: Int, val packageName: String?)
-    private data class PendingAppKeysImport(val user: Int, val packageName: String, val label: String)
-
-    private var pendingKeysExport: PendingKeysExport? = null
-    private var pendingAppKeysImport: PendingAppKeysImport? = null
     private var bulkImportFile: ByteArray? = null
     private val policyMutex = Mutex()
 
@@ -144,6 +140,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             apkPath = app.apkPath,
                         )
                     }
+                    val softwareKeyProfiles = countsByUser.values
+                        .flatMap { perUser -> perUser.entries.filter { it.value.software > 0 }.map { it.key } }
+                        .toSet()
+                        .sorted()
                     val currentBulk = _state.value.bulkImport
                     val refreshedBulk = currentBulk?.let { bulk ->
                         val installedByPackage = Root.installedProfiles(bulk.packages.keys)
@@ -157,7 +157,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             module = module,
                             apps = apps,
                             includeNewApps = policy.includeNewApps,
-                            bulkImport = refreshedBulk ?: it.bulkImport,
+                            softwareKeyProfiles = softwareKeyProfiles,
+                            bulkImport = if (it.bulkImport === currentBulk) refreshedBulk else it.bulkImport,
                         )
                     }
                 }
@@ -328,21 +329,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refresh()
     }
 
-    /** Remembers the export target (a single package, or null for all) until the picker returns. */
-    fun prepareKeysExport(user: Int = currentUser, packageName: String? = null) {
-        pendingKeysExport = PendingKeysExport(user = user, packageName = packageName)
-    }
-
-    fun exportKeys(uri: Uri?) {
-        val target = pendingKeysExport
-        pendingKeysExport = null
-        if (uri == null || target == null) return
+    fun exportKeys(uri: Uri?, user: Int, packageName: String?) {
+        if (uri == null) return
         _state.update { it.copy(keysBusy = true) }
         viewModelScope.launch {
             runCatching {
                 val bytes = Root.exportKeys(
-                    user = target.user,
-                    packages = target.packageName?.let(::listOf),
+                    user = user,
+                    packages = packageName?.let(::listOf),
                 )
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
@@ -354,15 +348,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Remembers the app and profile to import keys into until the picker returns. */
-    fun prepareAppKeysImport(app: AppItem, user: Int) {
-        pendingAppKeysImport = PendingAppKeysImport(user = user, packageName = app.packageName, label = app.label)
-    }
-
-    fun importAppKeys(uri: Uri?) {
-        val target = pendingAppKeysImport
-        pendingAppKeysImport = null
-        if (uri == null || target == null) return
+    fun importAppKeys(uri: Uri?, user: Int, packageName: String, label: String) {
+        if (uri == null) return
         _state.update { it.copy(keysBusy = true) }
         viewModelScope.launch {
             runCatching {
@@ -370,11 +357,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                 }
                 val summary = withContext(Dispatchers.Default) { KeysFile.parseSummary(bytes) }
-                if (target.packageName !in summary) {
-                    _messages.send(Message.Text(R.string.error_keys_not_for_app, target.label))
+                if (packageName !in summary) {
+                    _messages.send(Message.Text(R.string.error_keys_not_for_app, label))
                     return@runCatching
                 }
-                val result = Root.importKeys(target.user, bytes, listOf(target.packageName))
+                val result = Root.importKeys(user, bytes, listOf(packageName))
                 _messages.send(Message.KeysImported(result.imported, result.replaced))
             }.onFailure { e -> fail(e) }
             _state.update { it.copy(keysBusy = false) }

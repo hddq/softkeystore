@@ -45,6 +45,8 @@
     <string name="keys_export_all">Export all keys</string>
     <string name="keys_export_all_detail">Back up software keys for all apps</string>
     <string name="keys_export_all_empty">No software keys to export</string>
+    <string name="keys_export_profile_sheet_title">Choose profile to export</string>
+    <string name="keys_export_profile_detail">Keys are backed up per profile. Export each profile you want to keep.</string>
     <string name="keys_import">Import keys</string>
     <string name="keys_import_detail">Restore software keys from a backup file</string>
     <string name="keys_footer">Import keys after installing an app and before opening it, then restore its data. Keys only work with the identity that created them.</string>

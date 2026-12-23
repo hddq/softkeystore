@@ -113,7 +113,14 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showExportSheet by rememberSaveable { mutableStateOf(false) }
+    var showExportAllKeysSheet by rememberSaveable { mutableStateOf(false) }
     var selectedAppPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    // Saved across process death while the system file picker is open.
+    var pendingExportUser by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingExportPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingImportUser by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingImportPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingImportLabel by rememberSaveable { mutableStateOf<String?>(null) }
 
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -141,10 +148,24 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     ) { uri -> viewModel.pickedImport(uri) }
     val exportKeysLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> viewModel.exportKeys(uri) }
+    ) { uri ->
+        val user = pendingExportUser
+        val pkg = pendingExportPackage
+        pendingExportUser = null
+        pendingExportPackage = null
+        if (user != null) viewModel.exportKeys(uri, user, pkg)
+    }
     val importAppKeysLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> viewModel.importAppKeys(uri) }
+    ) { uri ->
+        val user = pendingImportUser
+        val pkg = pendingImportPackage
+        val label = pendingImportLabel
+        pendingImportUser = null
+        pendingImportPackage = null
+        pendingImportLabel = null
+        if (user != null && pkg != null && label != null) viewModel.importAppKeys(uri, user, pkg, label)
+    }
     val importBulkKeysLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> viewModel.pickedBulkKeysImport(uri) }
@@ -197,8 +218,14 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                 onExport = { showExportSheet = true },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
                 onExportAllKeys = {
-                    viewModel.prepareKeysExport(user = state.currentUser, packageName = null)
-                    exportKeysLauncher.launch(keysFileName)
+                    if (state.softwareKeyProfiles.size > 1) {
+                        showExportAllKeysSheet = true
+                    } else {
+                        val user = state.softwareKeyProfiles.firstOrNull() ?: state.currentUser
+                        pendingExportUser = user
+                        pendingExportPackage = null
+                        exportKeysLauncher.launch(keysFileName)
+                    }
                 },
                 onImportKeys = { importBulkKeysLauncher.launch(arrayOf("application/json", "*/*")) },
                 onToggleIncludeNewApps = viewModel::setIncludeNewApps,
@@ -218,6 +245,19 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             }
         )
     }
+    if (showExportAllKeysSheet && state.softwareKeyProfiles.isNotEmpty()) {
+        ExportAllKeysSheet(
+            profiles = state.softwareKeyProfiles,
+            currentUser = state.currentUser,
+            onDismiss = { showExportAllKeysSheet = false },
+            onChooseFile = { user ->
+                pendingExportUser = user
+                pendingExportPackage = null
+                showExportAllKeysSheet = false
+                exportKeysLauncher.launch("softkeystore-keys-profile-$user.json")
+            }
+        )
+    }
     if (state.importNeedsPassword) {
         ImportPasswordSheet(
             busy = state.identityBusy,
@@ -234,12 +274,15 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             busy = state.keysBusy,
             onDismiss = { selectedAppPackage = null },
             onExport = { user ->
-                viewModel.prepareKeysExport(user = user, packageName = selectedApp.packageName)
+                pendingExportUser = user
+                pendingExportPackage = selectedApp.packageName
                 selectedAppPackage = null
                 exportKeysLauncher.launch("${selectedApp.packageName}-keys.json")
             },
             onImport = { user ->
-                viewModel.prepareAppKeysImport(selectedApp, user)
+                pendingImportUser = user
+                pendingImportPackage = selectedApp.packageName
+                pendingImportLabel = selectedApp.label
                 selectedAppPackage = null
                 importAppKeysLauncher.launch(arrayOf("application/json", "*/*"))
             }
@@ -271,7 +314,7 @@ private fun Content(
     modifier: Modifier = Modifier
 ) {
     val moduleInstalled = state.module != null && state.module != ModuleState.NotInstalled
-    val hasSoftwareKeys = state.apps?.any { (it.keysByProfile[state.currentUser]?.software ?: 0) > 0 } == true
+    val hasSoftwareKeys = state.softwareKeyProfiles.isNotEmpty()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -831,6 +874,45 @@ private fun AppKeysSheet(
 }
 
 @Composable
+private fun ExportAllKeysSheet(
+    profiles: List<Int>,
+    currentUser: Int,
+    onDismiss: () -> Unit,
+    onChooseFile: (Int) -> Unit
+) {
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    var selectedProfile by rememberSaveable {
+        mutableStateOf(if (currentUser in profiles) currentUser else profiles.first())
+    }
+    val effectiveProfile = if (selectedProfile in profiles) selectedProfile else profiles.first()
+
+    Sheet(
+        title = stringResource(R.string.keys_export_profile_sheet_title),
+        sheetState = sheetState,
+        onDismiss = onDismiss,
+        ctaLabel = stringResource(R.string.export_choose_file),
+        ctaEnabled = true,
+        busy = false,
+        onCta = { onChooseFile(effectiveProfile) }
+    ) {
+        Text(
+            text = stringResource(R.string.keys_export_profile_detail),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            profiles.forEach { user ->
+                FilterChip(
+                    selected = effectiveProfile == user,
+                    onClick = { selectedProfile = user },
+                    label = { Text(stringResource(R.string.app_keys_profile, user)) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun BulkKeysImportSheet(
     bulk: BulkKeysImport,
     apps: List<AppItem>,
@@ -841,26 +923,32 @@ private fun BulkKeysImportSheet(
 ) {
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val appsByPackage = remember(apps) { apps.associateBy { it.packageName } }
-    var selectedProfile by rememberSaveable(bulk) {
+    var selectedProfile by rememberSaveable(bulk.packages) {
         mutableStateOf(if (currentUser in bulk.profiles) currentUser else bulk.profiles.firstOrNull() ?: currentUser)
     }
-    val entries = remember(bulk, appsByPackage) {
+    val effectiveProfile = if (selectedProfile in bulk.profiles) {
+        selectedProfile
+    } else {
+        if (currentUser in bulk.profiles) currentUser else bulk.profiles.firstOrNull() ?: currentUser
+    }
+    val entries = remember(bulk.packages, appsByPackage) {
         bulk.packages.entries.sortedBy { (pkg, _) -> (appsByPackage[pkg]?.label ?: pkg).lowercase() }
     }
-    val installedInProfile = remember(entries, bulk, selectedProfile) {
+    val installedInProfile = remember(entries, bulk.installedByPackage, effectiveProfile) {
         entries.map { it.key }.filter { pkg ->
-            selectedProfile in bulk.installedByPackage[pkg].orEmpty()
+            effectiveProfile in bulk.installedByPackage[pkg].orEmpty()
         }.toSet()
     }
-    var selected by rememberSaveable(
-        bulk,
-        selectedProfile,
+    // Track explicit exclusions keyed on stable backup data so refreshes never undo user choices.
+    var deselected by rememberSaveable(
+        bulk.packages,
+        effectiveProfile,
         stateSaver = listSaver<Set<String>, String>(
             save = { it.toList() },
             restore = { it.toSet() }
         )
-    ) { mutableStateOf(installedInProfile) }
-    val activeSelected = selected.intersect(installedInProfile)
+    ) { mutableStateOf(emptySet()) }
+    val activeSelected = installedInProfile - deselected
 
     Sheet(
         title = stringResource(R.string.bulk_import_sheet_title),
@@ -869,13 +957,13 @@ private fun BulkKeysImportSheet(
         ctaLabel = stringResource(R.string.import_action),
         ctaEnabled = activeSelected.isNotEmpty() && !busy,
         busy = busy,
-        onCta = { onImport(activeSelected.toList(), selectedProfile) }
+        onCta = { onImport(activeSelected.toList(), effectiveProfile) }
     ) {
         if (bulk.profiles.size > 1) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 bulk.profiles.forEach { user ->
                     FilterChip(
-                        selected = selectedProfile == user,
+                        selected = effectiveProfile == user,
                         onClick = { selectedProfile = user },
                         label = { Text(stringResource(R.string.app_keys_profile, user)) }
                     )
@@ -895,7 +983,7 @@ private fun BulkKeysImportSheet(
                 }
                 SegmentedListItem(
                     onClick = {
-                        selected = if (checked) selected - pkg else selected + pkg
+                        deselected = if (checked) deselected + pkg else deselected - pkg
                     },
                     enabled = installed && !busy,
                     shapes = ListItemDefaults.segmentedShapes(index = index, count = entries.size),
