@@ -46,11 +46,9 @@ Updates appear in your root manager like for any other module.
 
 ## 💾 Backing up
 
-### With Restoid (beta)
+### With Restoid
 
-For now this needs a [Restoid](https://github.com/hddq/restoid) pre-release (beta) build; stable releases will follow.
-
-Restoid backs up and restores everything for you: the identity, each app's keys and its data, in the right order. Turn on **Software keys** for your apps and back up the **SoftKeystore identity**, then restore both on the new phone.
+[Restoid](https://github.com/hddq/restoid) backs up and restores everything for you: the identity, each app's keys and its data, in the right order. Turn on **Software-backed Android Keystore** for your apps and back up the **SoftKeystore identity**, then restore both on the new phone.
 
 ### With any other backup app
 
