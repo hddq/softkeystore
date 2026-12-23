@@ -10,29 +10,24 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -83,7 +78,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -602,7 +596,7 @@ private fun PasswordField(
     )
 }
 
-/** Two-step sheet with a pinned primary action, as in Restoid. */
+/** Adaptive bottom sheet with a primary action in normal column flow. */
 @Composable
 private fun Sheet(
     title: String,
@@ -623,14 +617,16 @@ private fun Sheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) }
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
         ) {
             Text(
                 text = title,
@@ -639,42 +635,27 @@ private fun Sheet(
             )
             Spacer(Modifier.height(12.dp))
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 content()
             }
+            Spacer(Modifier.height(20.dp))
             val ctaHeight = ButtonDefaults.MediumContainerHeight
-            Box(
+            Button(
+                onClick = onCta,
+                enabled = ctaEnabled,
+                shapes = ButtonDefaults.shapesFor(ctaHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { translationY = -sheetState.offsetOrZero() }
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                    .padding(top = 8.dp, bottom = 12.dp)
+                    .heightIn(min = ctaHeight)
             ) {
-                Button(
-                    onClick = onCta,
-                    enabled = ctaEnabled,
-                    shapes = ButtonDefaults.shapesFor(ctaHeight),
-                    contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ctaHeight)
-                ) {
-                    if (busy) {
-                        LoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
-                    } else {
-                        Text(text = ctaLabel, style = ButtonDefaults.textStyleFor(ctaHeight))
-                    }
+                if (busy) {
+                    LoadingIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
+                } else {
+                    Text(text = ctaLabel, style = ButtonDefaults.textStyleFor(ctaHeight))
                 }
             }
         }
     }
 }
-
-private fun SheetState.offsetOrZero(): Float =
-    runCatching { requireOffset() }.getOrDefault(0f).coerceAtLeast(0f)
