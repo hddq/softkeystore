@@ -20,6 +20,8 @@ sealed interface ModuleState {
 
 data class KeyCounts(val software: Int, val hardware: Int)
 
+data class KeysImportResult(val imported: Int, val replaced: Int)
+
 /** Thrown when a root command fails; [message] is what the command printed. */
 class RootCommandException(message: String) : Exception(message)
 
@@ -101,18 +103,17 @@ object Root {
     }
 
     /**
-     * Key counts per package, for every app that has keys, summed over all Android users
-     * (profiles): the module serves an app in every profile it is installed in.
+     * Key counts per package and Android user (profile), for every app that has keys.
      */
-    suspend fun keyCounts(): Map<String, KeyCounts> = withContext(Dispatchers.IO) {
-        val counts = mutableMapOf<String, KeyCounts>()
-        run("for u in $(${USERS}); do $CLI status --user \$u; done").forEach { line ->
+    suspend fun keyCountsByUser(): Map<String, Map<Int, KeyCounts>> = withContext(Dispatchers.IO) {
+        val counts = mutableMapOf<String, MutableMap<Int, KeyCounts>>()
+        run("for u in $(${USERS}); do $CLI status --user \$u | sed \"s/^/\$u /\"; done").forEach { line ->
             val f = line.split(' ')
-            if (f.size != 3) return@forEach
-            val soft = f[1].toIntOrNull() ?: return@forEach
-            val hard = f[2].toIntOrNull() ?: return@forEach
-            val old = counts[f[0]] ?: KeyCounts(0, 0)
-            counts[f[0]] = KeyCounts(old.software + soft, old.hardware + hard)
+            if (f.size != 4) return@forEach
+            val user = f[0].toIntOrNull() ?: return@forEach
+            val soft = f[2].toIntOrNull() ?: return@forEach
+            val hard = f[3].toIntOrNull() ?: return@forEach
+            counts.getOrPut(f[1]) { mutableMapOf() }[user] = KeyCounts(soft, hard)
         }
         counts
     }
@@ -161,4 +162,52 @@ object Root {
         )
         Unit
     }
+
+    /**
+     * Exports software keys of [user] as a `softkeystore-keys` JSON file.
+     * Exports all apps when [packages] is null, or only the listed packages otherwise.
+     */
+    suspend fun exportKeys(user: Int, packages: List<String>? = null): ByteArray = withContext(Dispatchers.IO) {
+        val args = if (packages == null) {
+            "--all"
+        } else {
+            require(packages.isNotEmpty() && packages.all(PackagePolicy::isValidPackageName)) {
+                "invalid package name"
+            }
+            packages.joinToString(" ")
+        }
+        val out = run(
+            "(T=/data/local/tmp/sks-keys-${'$'}${'$'}; $CLI export --user $user ${'$'}T $args && base64 -w 0 ${'$'}T; r=${'$'}?; rm -f ${'$'}T; exit ${'$'}r)"
+        )
+        Base64.decode(out.joinToString(""), Base64.DEFAULT)
+    }
+
+    /**
+     * Imports software keys for [packages] in [user] from a `softkeystore-keys` JSON file.
+     * Streams the file via heredoc to avoid shell argument-length limits on large exports.
+     */
+    suspend fun importKeys(user: Int, fileBytes: ByteArray, packages: List<String>): KeysImportResult =
+        withContext(Dispatchers.IO) {
+            require(packages.isNotEmpty() && packages.all(PackagePolicy::isValidPackageName)) {
+                "invalid package name"
+            }
+            val b64 = Base64.encodeToString(fileBytes, Base64.DEFAULT).trimEnd('\n')
+            val pkgArgs = packages.joinToString(" ")
+            val script = listOf(
+                "(T=/data/local/tmp/sks-keys-${'$'}${'$'}; base64 -d <<'SKS_KEYS_EOF' > ${'$'}T",
+                b64,
+                "SKS_KEYS_EOF",
+                "r=${'$'}?; [ ${'$'}r -eq 0 ] && { $CLI import --user $user ${'$'}T $pkgArgs 2>&1; r=${'$'}?; }; rm -f ${'$'}T; exit ${'$'}r)"
+            ).joinToString("\n")
+            val lines = run(script)
+            var imported = 0
+            var replaced = 0
+            val regex = Regex("""imported (\d+) key\(s\), replaced (\d+)""")
+            for (line in lines) {
+                val m = regex.find(line) ?: continue
+                imported += m.groupValues[1].toInt()
+                replaced += m.groupValues[2].toInt()
+            }
+            KeysImportResult(imported = imported, replaced = replaced)
+        }
 }

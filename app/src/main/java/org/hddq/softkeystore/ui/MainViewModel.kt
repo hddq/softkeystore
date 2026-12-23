@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import org.hddq.softkeystore.R
 import org.hddq.softkeystore.data.IdentityFile
 import org.hddq.softkeystore.data.KeyCounts
+import org.hddq.softkeystore.data.KeysFile
 import org.hddq.softkeystore.data.ModuleState
 import org.hddq.softkeystore.data.PackagePolicy
 import org.hddq.softkeystore.data.Root
@@ -33,6 +34,10 @@ data class AppItem(
     val label: String,
     val enabled: Boolean,
     val keys: KeyCounts?,
+    /** Per-profile key counts for this app. */
+    val keysByProfile: Map<Int, KeyCounts> = emptyMap(),
+    /** All profiles the app is installed in, sorted. */
+    val profiles: List<Int> = emptyList(),
     val isSystem: Boolean = false,
     /** Other profiles the app is installed in, besides this one. */
     val otherProfiles: List<Int> = emptyList(),
@@ -42,8 +47,15 @@ data class AppItem(
     val apkPath: String? = null,
 )
 
+/** Parsed summary of a picked `softkeystore-keys` file awaiting package selection. */
+data class BulkKeysImport(
+    val packages: Map<String, Int>,
+    val profiles: List<Int>,
+)
+
 data class UiState(
     val root: RootStatus = RootStatus.Checking,
+    val currentUser: Int = android.os.Process.myUid() / 100_000,
     val module: ModuleState? = null,
     /** Null while loading. */
     val apps: List<AppItem>? = null,
@@ -55,10 +67,16 @@ data class UiState(
     /** A password-protected identity file was picked for import. */
     val importNeedsPassword: Boolean = false,
     val importWrongPassword: Boolean = false,
+    val keysBusy: Boolean = false,
+    /** A keys JSON file was picked for bulk import. */
+    val bulkImport: BulkKeysImport? = null,
 )
 
-/** A one-off message; [detail] is command output appended to the text. */
-data class Message(val text: Int, val detail: String? = null)
+/** A one-off message shown in a snackbar. */
+sealed interface Message {
+    data class Text(val resId: Int, val arg: String? = null) : Message
+    data class KeysImported(val imported: Int, val replaced: Int) : Message
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(UiState())
@@ -70,6 +88,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Set while the export file picker is open; never saved. */
     private var exportPassword: CharArray? = null
     private var importFile: ByteArray? = null
+
+    private data class PendingKeysExport(val user: Int, val packageName: String?)
+    private data class PendingAppKeysImport(val user: Int, val packageName: String, val label: String)
+
+    private var pendingKeysExport: PendingKeysExport? = null
+    private var pendingAppKeysImport: PendingAppKeysImport? = null
+    private var bulkImportFile: ByteArray? = null
     private val policyMutex = Mutex()
 
     /**
@@ -95,15 +120,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(root = RootStatus.Granted) }
             runCatching {
                 val module = Root.moduleState()
-                val counts = if (module is ModuleState.NotInstalled) emptyMap() else Root.keyCounts()
+                val countsByUser = if (module is ModuleState.NotInstalled) emptyMap() else Root.keyCountsByUser()
                 policyMutex.withLock {
                     val policy = Root.packagePolicy()
                     val apps = installedApps(policy).map { app ->
+                        val perProfile = countsByUser[app.packageName].orEmpty()
+                        val total = perProfile.values.takeIf { it.isNotEmpty() }?.let { list ->
+                            KeyCounts(list.sumOf { it.software }, list.sumOf { it.hardware })
+                        }
+                        val profiles = (if (app.users.isEmpty()) setOf(currentUser) else app.users).sorted()
                         AppItem(
                             packageName = app.packageName,
                             label = app.label,
                             enabled = policy.isEnabled(app.packageName, app.isSystem),
-                            keys = counts[app.packageName],
+                            keys = total,
+                            keysByProfile = perProfile,
+                            profiles = profiles,
                             isSystem = app.isSystem,
                             otherProfiles = (app.users - currentUser).sorted(),
                             notInThisProfile = app.users.isNotEmpty() && currentUser !in app.users,
@@ -212,7 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                 }
             }.onSuccess {
-                _messages.send(Message(R.string.message_identity_exported))
+                _messages.send(Message.Text(R.string.message_identity_exported))
             }.onFailure { e -> fail(e) }
             password?.fill('\u0000')
             _state.update { it.copy(identityBusy = false) }
@@ -270,21 +302,122 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun runImport(identity: () -> ByteArray) {
         _state.update { it.copy(identityBusy = true) }
         runCatching { Root.importIdentity(identity()) }
-            .onSuccess { _messages.send(Message(R.string.message_identity_imported)) }
+            .onSuccess { _messages.send(Message.Text(R.string.message_identity_imported)) }
             .onFailure { e -> fail(e) }
         importFile = null
         _state.update { it.copy(identityBusy = false, importNeedsPassword = false, importWrongPassword = false) }
         refresh()
     }
 
+    /** Remembers the export target (a single package, or null for all) until the picker returns. */
+    fun prepareKeysExport(user: Int = currentUser, packageName: String? = null) {
+        pendingKeysExport = PendingKeysExport(user = user, packageName = packageName)
+    }
+
+    fun exportKeys(uri: Uri?) {
+        val target = pendingKeysExport
+        pendingKeysExport = null
+        if (uri == null || target == null) return
+        _state.update { it.copy(keysBusy = true) }
+        viewModelScope.launch {
+            runCatching {
+                val bytes = Root.exportKeys(
+                    user = target.user,
+                    packages = target.packageName?.let(::listOf),
+                )
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+                }
+            }.onSuccess {
+                _messages.send(Message.Text(R.string.message_keys_exported))
+            }.onFailure { e -> fail(e) }
+            _state.update { it.copy(keysBusy = false) }
+        }
+    }
+
+    /** Remembers the app and profile to import keys into until the picker returns. */
+    fun prepareAppKeysImport(app: AppItem, user: Int) {
+        pendingAppKeysImport = PendingAppKeysImport(user = user, packageName = app.packageName, label = app.label)
+    }
+
+    fun importAppKeys(uri: Uri?) {
+        val target = pendingAppKeysImport
+        pendingAppKeysImport = null
+        if (uri == null || target == null) return
+        _state.update { it.copy(keysBusy = true) }
+        viewModelScope.launch {
+            runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                }
+                val summary = withContext(Dispatchers.Default) { KeysFile.parseSummary(bytes) }
+                if (target.packageName !in summary) {
+                    _messages.send(Message.Text(R.string.error_keys_not_for_app, target.label))
+                    return@runCatching
+                }
+                val result = Root.importKeys(target.user, bytes, listOf(target.packageName))
+                _messages.send(Message.KeysImported(result.imported, result.replaced))
+            }.onFailure { e -> fail(e) }
+            _state.update { it.copy(keysBusy = false) }
+            refresh()
+        }
+    }
+
+    fun pickedBulkKeysImport(uri: Uri?) {
+        if (uri == null) return
+        _state.update { it.copy(keysBusy = true) }
+        viewModelScope.launch {
+            runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                }
+                val summary = withContext(Dispatchers.Default) { KeysFile.parseSummary(bytes) }
+                if (summary.isEmpty()) {
+                    _messages.send(Message.Text(R.string.error_keys_empty))
+                    return@runCatching
+                }
+                val profiles = _state.value.apps
+                    ?.flatMap { it.profiles }
+                    ?.toSet()
+                    .orEmpty()
+                    .plus(currentUser)
+                    .sorted()
+                bulkImportFile = bytes
+                _state.update { it.copy(bulkImport = BulkKeysImport(summary, profiles)) }
+            }.onFailure { e -> fail(e) }
+            _state.update { it.copy(keysBusy = false) }
+        }
+    }
+
+    fun confirmBulkKeysImport(packages: List<String>, user: Int) {
+        val bytes = bulkImportFile ?: return
+        if (packages.isEmpty()) return
+        _state.update { it.copy(keysBusy = true) }
+        viewModelScope.launch {
+            runCatching {
+                val result = Root.importKeys(user, bytes, packages)
+                _messages.send(Message.KeysImported(result.imported, result.replaced))
+            }.onFailure { e -> fail(e) }
+            bulkImportFile = null
+            _state.update { it.copy(keysBusy = false, bulkImport = null) }
+            refresh()
+        }
+    }
+
+    fun cancelBulkKeysImport() {
+        bulkImportFile = null
+        _state.update { it.copy(bulkImport = null) }
+    }
+
     private suspend fun fail(e: Throwable) {
         Log.w("softkeystore", "operation failed", e)
         val message = when (e) {
-            is IdentityFile.NotAnIdentityException -> Message(R.string.error_not_identity)
+            is IdentityFile.NotAnIdentityException -> Message.Text(R.string.error_not_identity)
+            is KeysFile.InvalidKeysFileException -> Message.Text(R.string.error_not_keys_file)
             is RootCommandException ->
-                if ("software keys exist" in e.message.orEmpty()) Message(R.string.error_identity_keys_exist)
-                else Message(R.string.error_command, e.message)
-            else -> Message(R.string.error_command, e.message ?: e.javaClass.simpleName)
+                if ("software keys exist" in e.message.orEmpty()) Message.Text(R.string.error_identity_keys_exist)
+                else Message.Text(R.string.error_command, e.message)
+            else -> Message.Text(R.string.error_command, e.message ?: e.javaClass.simpleName)
         }
         _messages.send(message)
     }
