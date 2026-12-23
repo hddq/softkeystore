@@ -36,6 +36,12 @@ class KeysFileTest {
     }
 
     @Test(expected = KeysFile.InvalidKeysFileException::class)
+    fun rejectsFractionalVersion() {
+        val json = """{"format": "softkeystore-keys", "version": 1.5, "packages": {}}"""
+        KeysFile.parseSummary(json.toByteArray())
+    }
+
+    @Test(expected = KeysFile.InvalidKeysFileException::class)
     fun rejectsNonJson() {
         KeysFile.parseSummary("not json".toByteArray())
     }

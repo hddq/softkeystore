@@ -50,6 +50,8 @@ data class AppItem(
 /** Parsed summary of a picked `softkeystore-keys` file awaiting package selection. */
 data class BulkKeysImport(
     val packages: Map<String, Int>,
+    /** Installed profiles for each package in [packages], across all apps (including system apps). */
+    val installedByPackage: Map<String, Set<Int>>,
     val profiles: List<Int>,
 )
 
@@ -142,7 +144,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             apkPath = app.apkPath,
                         )
                     }
-                    _state.update { it.copy(module = module, apps = apps, includeNewApps = policy.includeNewApps) }
+                    val currentBulk = _state.value.bulkImport
+                    val refreshedBulk = currentBulk?.let { bulk ->
+                        val installedByPackage = Root.installedProfiles(bulk.packages.keys)
+                        val profiles = (apps.flatMap { it.profiles } + installedByPackage.values.flatten() + currentUser)
+                            .toSet()
+                            .sorted()
+                        bulk.copy(installedByPackage = installedByPackage, profiles = profiles)
+                    }
+                    _state.update {
+                        it.copy(
+                            module = module,
+                            apps = apps,
+                            includeNewApps = policy.includeNewApps,
+                            bulkImport = refreshedBulk ?: it.bulkImport,
+                        )
+                    }
                 }
             }.onFailure { e -> fail(e) }
         }
@@ -157,18 +174,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val infos = withContext(Dispatchers.IO) {
             pm.getInstalledApplications(0).associateBy { it.packageName }
         }
+        val systemProfiles = Root.installedProfiles(policy.included.filter { it !in thirdParty && it != self })
+        val allUsers = thirdParty + systemProfiles
         // Apps installed only in other profiles: this profile can't look them up, so read
         // their label from the APK.
-        val elsewhere = thirdParty.filterKeys { it !in infos && it != self }.mapValues { it.value.first() }
+        val elsewhere = allUsers.filterKeys { it !in infos && it != self }.mapValues { it.value.first() }
         val apks = Root.apkPaths(elsewhere)
         return withContext(Dispatchers.IO) {
             (thirdParty.keys + policy.included)
-                .filter { it != self && (it in thirdParty || it in infos) }
+                .filter { it != self && (it in allUsers || it in infos) }
                 .map { pkg ->
                     val apk = apks[pkg]
                     val info = infos[pkg] ?: apk?.let { archiveInfo(pm, it) }
                     val label = info?.let { pm.getApplicationLabel(it).toString() } ?: pkg
-                    InstalledApp(pkg, label, isSystem = pkg !in thirdParty, users = thirdParty[pkg].orEmpty(), apkPath = apk)
+                    InstalledApp(pkg, label, isSystem = pkg !in thirdParty, users = allUsers[pkg].orEmpty(), apkPath = apk)
                 }
                 .sortedBy { it.label.lowercase() }
         }
@@ -376,14 +395,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _messages.send(Message.Text(R.string.error_keys_empty))
                     return@runCatching
                 }
-                val profiles = _state.value.apps
-                    ?.flatMap { it.profiles }
-                    ?.toSet()
-                    .orEmpty()
-                    .plus(currentUser)
-                    .sorted()
+                val installedByPackage = Root.installedProfiles(summary.keys)
+                val profiles = (_state.value.apps?.flatMap { it.profiles }.orEmpty() +
+                    installedByPackage.values.flatten() +
+                    currentUser).toSet().sorted()
                 bulkImportFile = bytes
-                _state.update { it.copy(bulkImport = BulkKeysImport(summary, profiles)) }
+                _state.update { it.copy(bulkImport = BulkKeysImport(summary, installedByPackage, profiles)) }
             }.onFailure { e -> fail(e) }
             _state.update { it.copy(keysBusy = false) }
         }

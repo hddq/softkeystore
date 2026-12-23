@@ -33,8 +33,7 @@ object KeysFile {
         if (root !is Map<*, *>) throw InvalidKeysFileException("root is not an object")
         val format = root["format"] as? String
         if (format != FORMAT) throw InvalidKeysFileException("unexpected format")
-        val version = (root["version"] as? Number)?.toLong()
-        if (version != VERSION.toLong()) throw InvalidKeysFileException("unsupported version")
+        if (root["version"] != VERSION.toLong()) throw InvalidKeysFileException("unsupported version")
         val packages = root["packages"] as? Map<*, *>
             ?: throw InvalidKeysFileException("missing packages")
 

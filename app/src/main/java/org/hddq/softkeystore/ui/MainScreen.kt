@@ -78,6 +78,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -846,22 +847,29 @@ private fun BulkKeysImportSheet(
     val entries = remember(bulk, appsByPackage) {
         bulk.packages.entries.sortedBy { (pkg, _) -> (appsByPackage[pkg]?.label ?: pkg).lowercase() }
     }
-    val installedInProfile = remember(entries, appsByPackage, selectedProfile) {
+    val installedInProfile = remember(entries, bulk, selectedProfile) {
         entries.map { it.key }.filter { pkg ->
-            val app = appsByPackage[pkg]
-            app != null && selectedProfile in app.profiles
+            selectedProfile in bulk.installedByPackage[pkg].orEmpty()
         }.toSet()
     }
-    var selected by remember(bulk, selectedProfile) { mutableStateOf(installedInProfile) }
+    var selected by rememberSaveable(
+        bulk,
+        selectedProfile,
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(installedInProfile) }
+    val activeSelected = selected.intersect(installedInProfile)
 
     Sheet(
         title = stringResource(R.string.bulk_import_sheet_title),
         sheetState = sheetState,
         onDismiss = onDismiss,
         ctaLabel = stringResource(R.string.import_action),
-        ctaEnabled = selected.isNotEmpty() && !busy,
+        ctaEnabled = activeSelected.isNotEmpty() && !busy,
         busy = busy,
-        onCta = { onImport(selected.toList(), selectedProfile) }
+        onCta = { onImport(activeSelected.toList(), selectedProfile) }
     ) {
         if (bulk.profiles.size > 1) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -878,7 +886,7 @@ private fun BulkKeysImportSheet(
             entries.forEachIndexed { index, (pkg, keyCount) ->
                 val app = appsByPackage[pkg]
                 val installed = pkg in installedInProfile
-                val checked = pkg in selected
+                val checked = pkg in activeSelected
                 val keysText = pluralStringResource(R.plurals.keys_count, keyCount, keyCount)
                 val detail = if (installed) {
                     keysText

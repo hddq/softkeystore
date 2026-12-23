@@ -107,7 +107,9 @@ object Root {
      */
     suspend fun keyCountsByUser(): Map<String, Map<Int, KeyCounts>> = withContext(Dispatchers.IO) {
         val counts = mutableMapOf<String, MutableMap<Int, KeyCounts>>()
-        run("for u in $(${USERS}); do $CLI status --user \$u | sed \"s/^/\$u /\"; done").forEach { line ->
+        run(
+            "(for u in \$(${USERS}); do out=\$($CLI status --user \$u) || exit \$?; [ -n \"\$out\" ] && printf '%s\\n' \"\$out\" | sed \"s/^/\$u /\"; done)"
+        ).forEach { line ->
             val f = line.split(' ')
             if (f.size != 4) return@forEach
             val user = f[0].toIntOrNull() ?: return@forEach
@@ -128,6 +130,24 @@ object Root {
             .forEach { line ->
                 val (user, pkg) = line.trim().split(' ').takeIf { it.size == 2 } ?: return@forEach
                 users.getOrPut(pkg) { mutableSetOf() } += user.toIntOrNull() ?: return@forEach
+            }
+        users
+    }
+
+    /**
+     * Android users (profiles) each of [packages] is installed in, across all apps (including
+     * preinstalled system apps).
+     */
+    suspend fun installedProfiles(packages: Collection<String>): Map<String, Set<Int>> = withContext(Dispatchers.IO) {
+        val wanted = packages.filter(PackagePolicy::isValidPackageName).toSet()
+        if (wanted.isEmpty()) return@withContext emptyMap()
+        val users = mutableMapOf<String, MutableSet<Int>>()
+        run("for u in $(${USERS}); do cmd package list packages --user \$u | sed \"s/^package:/\$u /\"; done")
+            .forEach { line ->
+                val (user, pkg) = line.trim().split(' ').takeIf { it.size == 2 } ?: return@forEach
+                if (pkg in wanted) {
+                    users.getOrPut(pkg) { mutableSetOf() } += user.toIntOrNull() ?: return@forEach
+                }
             }
         users
     }
