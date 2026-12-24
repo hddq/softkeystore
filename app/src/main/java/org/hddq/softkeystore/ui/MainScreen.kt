@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -28,12 +30,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -45,8 +49,10 @@ import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -65,6 +71,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +79,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -106,6 +114,14 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showExportSheet by rememberSaveable { mutableStateOf(false) }
+    var showExportAllKeysSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedAppPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    // Saved across process death while the system file picker is open.
+    var pendingExportUser by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingExportPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingImportUser by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingImportPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingImportLabel by rememberSaveable { mutableStateOf<String?>(null) }
 
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -113,7 +129,14 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { m ->
-            val text = context.getString(m.text, m.detail ?: "")
+            val text = when (m) {
+                is Message.Text -> if (m.arg != null) context.getString(m.resId, m.arg) else context.getString(m.resId)
+                is Message.KeysImported -> if (m.replaced > 0) {
+                    context.resources.getQuantityString(R.plurals.message_keys_imported_replaced, m.imported, m.imported, m.replaced)
+                } else {
+                    context.resources.getQuantityString(R.plurals.message_keys_imported, m.imported, m.imported)
+                }
+            }
             snackbarHostState.showSnackbar(text)
         }
     }
@@ -124,7 +147,31 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> viewModel.pickedImport(uri) }
+    val exportKeysLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val user = pendingExportUser
+        val pkg = pendingExportPackage
+        pendingExportUser = null
+        pendingExportPackage = null
+        if (user != null) viewModel.exportKeys(uri, user, pkg)
+    }
+    val importAppKeysLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val user = pendingImportUser
+        val pkg = pendingImportPackage
+        val label = pendingImportLabel
+        pendingImportUser = null
+        pendingImportPackage = null
+        pendingImportLabel = null
+        if (user != null && pkg != null && label != null) viewModel.importAppKeys(uri, user, pkg, label)
+    }
+    val importBulkKeysLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> viewModel.pickedBulkKeysImport(uri) }
     val fileName = stringResource(R.string.identity_file_name)
+    val keysFileName = stringResource(R.string.keys_file_name)
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
@@ -171,7 +218,19 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                 contentPadding = padding,
                 onExport = { showExportSheet = true },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onExportAllKeys = {
+                    if (state.softwareKeyProfiles.size > 1) {
+                        showExportAllKeysSheet = true
+                    } else {
+                        val user = state.softwareKeyProfiles.firstOrNull() ?: state.currentUser
+                        pendingExportUser = user
+                        pendingExportPackage = null
+                        exportKeysLauncher.launch(keysFileName)
+                    }
+                },
+                onImportKeys = { importBulkKeysLauncher.launch(arrayOf("application/json", "*/*")) },
                 onToggleIncludeNewApps = viewModel::setIncludeNewApps,
+                onSelectApp = { selectedAppPackage = it.packageName },
                 onToggle = viewModel::setEnabled
             )
         }
@@ -187,12 +246,57 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             }
         )
     }
+    if (showExportAllKeysSheet && state.softwareKeyProfiles.isNotEmpty()) {
+        ExportAllKeysSheet(
+            profiles = state.softwareKeyProfiles,
+            currentUser = state.currentUser,
+            onDismiss = { showExportAllKeysSheet = false },
+            onChooseFile = { user ->
+                pendingExportUser = user
+                pendingExportPackage = null
+                showExportAllKeysSheet = false
+                exportKeysLauncher.launch("softkeystore-keys-profile-$user.json")
+            }
+        )
+    }
     if (state.importNeedsPassword) {
         ImportPasswordSheet(
             busy = state.identityBusy,
             wrongPassword = state.importWrongPassword,
             onDismiss = viewModel::cancelImport,
             onImport = viewModel::importWithPassword
+        )
+    }
+    val selectedApp = selectedAppPackage?.let { pkg -> state.apps?.firstOrNull { it.packageName == pkg } }
+    if (selectedApp != null) {
+        AppKeysSheet(
+            app = selectedApp,
+            currentUser = state.currentUser,
+            busy = state.keysBusy,
+            onDismiss = { selectedAppPackage = null },
+            onExport = { user ->
+                pendingExportUser = user
+                pendingExportPackage = selectedApp.packageName
+                selectedAppPackage = null
+                exportKeysLauncher.launch("${selectedApp.packageName}-keys.json")
+            },
+            onImport = { user ->
+                pendingImportUser = user
+                pendingImportPackage = selectedApp.packageName
+                pendingImportLabel = selectedApp.label
+                selectedAppPackage = null
+                importAppKeysLauncher.launch(arrayOf("application/json", "*/*"))
+            }
+        )
+    }
+    state.bulkImport?.let { bulk ->
+        BulkKeysImportSheet(
+            bulk = bulk,
+            apps = state.apps.orEmpty(),
+            currentUser = state.currentUser,
+            busy = state.keysBusy,
+            onDismiss = viewModel::cancelBulkKeysImport,
+            onImport = viewModel::confirmBulkKeysImport
         )
     }
 }
@@ -203,11 +307,15 @@ private fun Content(
     contentPadding: PaddingValues,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onExportAllKeys: () -> Unit,
+    onImportKeys: () -> Unit,
     onToggleIncludeNewApps: (Boolean) -> Unit,
+    onSelectApp: (AppItem) -> Unit,
     onToggle: (AppItem, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val moduleInstalled = state.module != null && state.module != ModuleState.NotInstalled
+    val hasSoftwareKeys = state.softwareKeyProfiles.isNotEmpty()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -227,6 +335,16 @@ private fun Content(
                 busy = state.identityBusy,
                 onExport = onExport,
                 onImport = onImport
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+        item(key = "keys") {
+            KeysSection(
+                enabled = moduleInstalled && !state.keysBusy,
+                canExport = hasSoftwareKeys,
+                busy = state.keysBusy,
+                onExportAll = onExportAllKeys,
+                onImport = onImportKeys
             )
             Spacer(Modifier.height(16.dp))
         }
@@ -261,6 +379,7 @@ private fun Content(
                     index = index,
                     count = apps.size,
                     enabled = moduleInstalled && !state.includeNewAppsPending && app.packageName !in state.pendingToggles,
+                    onClick = { onSelectApp(app) },
                     onToggle = { onToggle(app, it) },
                     modifier = Modifier.padding(bottom = if (index < apps.lastIndex) ListItemDefaults.SegmentedGap else 0.dp)
                 )
@@ -357,6 +476,52 @@ private fun IdentitySection(
 }
 
 @Composable
+private fun KeysSection(
+    enabled: Boolean,
+    canExport: Boolean,
+    busy: Boolean,
+    onExportAll: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        ExpressiveSectionHeader(title = stringResource(R.string.section_keys))
+        ExpressiveCardGroup {
+            SegmentedListItem(
+                onClick = onExportAll,
+                enabled = enabled && canExport,
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                verticalAlignment = Alignment.CenterVertically,
+                colors = expressiveListItemColors(),
+                leadingContent = { Icon(Icons.Outlined.Upload, contentDescription = null) },
+                trailingContent = if (busy) {
+                    { LoadingIndicator(modifier = Modifier.size(24.dp)) }
+                } else null,
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            if (canExport) R.string.keys_export_all_detail else R.string.keys_export_all_empty
+                        )
+                    )
+                },
+                content = { Text(stringResource(R.string.keys_export_all)) }
+            )
+            SegmentedListItem(
+                onClick = onImport,
+                enabled = enabled,
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                verticalAlignment = Alignment.CenterVertically,
+                colors = expressiveListItemColors(),
+                leadingContent = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                supportingContent = { Text(stringResource(R.string.keys_import_detail)) },
+                content = { Text(stringResource(R.string.keys_import)) }
+            )
+        }
+        ExpressiveInfoFooter(text = stringResource(R.string.keys_footer))
+    }
+}
+
+@Composable
 private fun IncludeNewAppsRow(
     checked: Boolean,
     enabled: Boolean,
@@ -398,11 +563,12 @@ private fun AppRow(
     index: Int,
     count: Int,
     enabled: Boolean,
+    onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     SegmentedListItem(
-        onClick = { onToggle(!app.enabled) },
+        onClick = onClick,
         enabled = enabled,
         modifier = modifier,
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
@@ -410,14 +576,27 @@ private fun AppRow(
         colors = expressiveListItemColors(),
         leadingContent = { AppIcon(app.packageName, app.apkPath) },
         trailingContent = {
-            Switch(
-                checked = app.enabled,
-                onCheckedChange = onToggle,
-                enabled = enabled,
-                thumbContent = if (app.enabled) {
-                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-                } else null
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(8.dp))
+                VerticalDivider(
+                    modifier = Modifier.height(28.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = app.enabled,
+                    onCheckedChange = onToggle,
+                    enabled = enabled,
+                    thumbContent = if (app.enabled) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                    } else null
+                )
+            }
         },
         supportingContent = { Text(appSummary(app), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         content = { Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -594,6 +773,242 @@ private fun PasswordField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         modifier = modifier.fillMaxWidth()
     )
+}
+
+@Composable
+private fun AppKeysSheet(
+    app: AppItem,
+    currentUser: Int,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onExport: (Int) -> Unit,
+    onImport: (Int) -> Unit
+) {
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val defaultProfile = if (currentUser in app.profiles) currentUser else app.profiles.firstOrNull() ?: currentUser
+    var selectedProfile by rememberSaveable(app.packageName) { mutableStateOf(defaultProfile) }
+    val effectiveProfile = if (selectedProfile in app.profiles) selectedProfile else defaultProfile
+    val profileKeys = app.keysByProfile[effectiveProfile]
+    val canExport = (profileKeys?.software ?: 0) > 0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(app.packageName, app.apkPath)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = app.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (app.profiles.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    app.profiles.forEach { user ->
+                        FilterChip(
+                            selected = effectiveProfile == user,
+                            onClick = { selectedProfile = user },
+                            label = { Text(stringResource(R.string.app_keys_profile, user)) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Text(
+                text = keySummary(profileKeys),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            ExpressiveCardGroup {
+                SegmentedListItem(
+                    onClick = { onExport(effectiveProfile) },
+                    enabled = canExport && !busy,
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = { Icon(Icons.Outlined.Upload, contentDescription = null) },
+                    supportingContent = {
+                        Text(
+                            if (canExport) {
+                                pluralStringResource(R.plurals.apps_software_keys, profileKeys!!.software, profileKeys.software)
+                            } else {
+                                stringResource(R.string.app_keys_export_empty)
+                            }
+                        )
+                    },
+                    content = { Text(stringResource(R.string.app_keys_export)) }
+                )
+                SegmentedListItem(
+                    onClick = { onImport(effectiveProfile) },
+                    enabled = !busy,
+                    shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.app_keys_import_detail)) },
+                    content = { Text(stringResource(R.string.app_keys_import)) }
+                )
+            }
+            ExpressiveInfoFooter(text = stringResource(R.string.keys_footer))
+        }
+    }
+}
+
+@Composable
+private fun ExportAllKeysSheet(
+    profiles: List<Int>,
+    currentUser: Int,
+    onDismiss: () -> Unit,
+    onChooseFile: (Int) -> Unit
+) {
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    var selectedProfile by rememberSaveable {
+        mutableStateOf(if (currentUser in profiles) currentUser else profiles.first())
+    }
+    val effectiveProfile = if (selectedProfile in profiles) selectedProfile else profiles.first()
+
+    Sheet(
+        title = stringResource(R.string.keys_export_profile_sheet_title),
+        sheetState = sheetState,
+        onDismiss = onDismiss,
+        ctaLabel = stringResource(R.string.export_choose_file),
+        ctaEnabled = true,
+        busy = false,
+        onCta = { onChooseFile(effectiveProfile) }
+    ) {
+        Text(
+            text = stringResource(R.string.keys_export_profile_detail),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            profiles.forEach { user ->
+                FilterChip(
+                    selected = effectiveProfile == user,
+                    onClick = { selectedProfile = user },
+                    label = { Text(stringResource(R.string.app_keys_profile, user)) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkKeysImportSheet(
+    bulk: BulkKeysImport,
+    apps: List<AppItem>,
+    currentUser: Int,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onImport: (List<String>, Int) -> Unit
+) {
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val appsByPackage = remember(apps) { apps.associateBy { it.packageName } }
+    var selectedProfile by rememberSaveable(bulk.packages) {
+        mutableStateOf(if (currentUser in bulk.profiles) currentUser else bulk.profiles.firstOrNull() ?: currentUser)
+    }
+    val effectiveProfile = if (selectedProfile in bulk.profiles) {
+        selectedProfile
+    } else {
+        if (currentUser in bulk.profiles) currentUser else bulk.profiles.firstOrNull() ?: currentUser
+    }
+    val entries = remember(bulk.packages, appsByPackage) {
+        bulk.packages.entries.sortedBy { (pkg, _) -> (appsByPackage[pkg]?.label ?: pkg).lowercase() }
+    }
+    val installedInProfile = remember(entries, bulk.installedByPackage, effectiveProfile) {
+        entries.map { it.key }.filter { pkg ->
+            effectiveProfile in bulk.installedByPackage[pkg].orEmpty()
+        }.toSet()
+    }
+    // Track explicit exclusions keyed on stable backup data so refreshes never undo user choices.
+    var deselected by rememberSaveable(
+        bulk.packages,
+        effectiveProfile,
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(emptySet()) }
+    val activeSelected = installedInProfile - deselected
+
+    Sheet(
+        title = stringResource(R.string.bulk_import_sheet_title),
+        sheetState = sheetState,
+        onDismiss = onDismiss,
+        ctaLabel = stringResource(R.string.import_action),
+        ctaEnabled = activeSelected.isNotEmpty() && !busy,
+        busy = busy,
+        onCta = { onImport(activeSelected.toList(), effectiveProfile) }
+    ) {
+        if (bulk.profiles.size > 1) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                bulk.profiles.forEach { user ->
+                    FilterChip(
+                        selected = effectiveProfile == user,
+                        onClick = { selectedProfile = user },
+                        label = { Text(stringResource(R.string.app_keys_profile, user)) }
+                    )
+                }
+            }
+        }
+        ExpressiveCardGroup {
+            entries.forEachIndexed { index, (pkg, keyCount) ->
+                val app = appsByPackage[pkg]
+                val installed = pkg in installedInProfile
+                val checked = pkg in activeSelected
+                val keysText = pluralStringResource(R.plurals.keys_count, keyCount, keyCount)
+                val detail = if (installed) {
+                    keysText
+                } else {
+                    keysText + stringResource(R.string.apps_keys_separator) + stringResource(R.string.app_keys_not_installed)
+                }
+                SegmentedListItem(
+                    onClick = {
+                        deselected = if (checked) deselected + pkg else deselected - pkg
+                    },
+                    enabled = installed && !busy,
+                    shapes = ListItemDefaults.segmentedShapes(index = index, count = entries.size),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = app?.let { { AppIcon(it.packageName, it.apkPath) } },
+                    trailingContent = {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            enabled = installed && !busy
+                        )
+                    },
+                    supportingContent = { Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    content = { Text(app?.label ?: pkg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+            }
+        }
+    }
 }
 
 /** Adaptive bottom sheet with a primary action in normal column flow. */

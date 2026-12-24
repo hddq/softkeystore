@@ -41,6 +41,29 @@
     <string name="import_password_wrong">Wrong password</string>
     <string name="import_action">Import</string>
 
+    <string name="section_keys">Keys</string>
+    <string name="keys_export_all">Export all keys</string>
+    <string name="keys_export_all_detail">Back up software keys for all apps</string>
+    <string name="keys_export_all_empty">No software keys to export</string>
+    <string name="keys_export_profile_sheet_title">Choose profile to export</string>
+    <string name="keys_export_profile_detail">Keys are backed up per profile. Export each profile you want to keep.</string>
+    <string name="keys_import">Import keys</string>
+    <string name="keys_import_detail">Restore software keys from a backup file</string>
+    <string name="keys_footer">Import keys after installing an app and before opening it, then restore its data. Keys only work with the identity that created them.</string>
+    <string name="keys_file_name">softkeystore-keys.json</string>
+
+    <string name="app_keys_export">Export keys</string>
+    <string name="app_keys_export_empty">No software keys to export</string>
+    <string name="app_keys_import">Import keys</string>
+    <string name="app_keys_import_detail">Restore keys from a backup file</string>
+    <string name="app_keys_profile">Profile %1$d</string>
+    <string name="app_keys_not_installed">Not installed</string>
+    <string name="bulk_import_sheet_title">Import keys</string>
+    <plurals name="keys_count">
+        <item quantity="one">%d key</item>
+        <item quantity="other">%d keys</item>
+    </plurals>
+
     <string name="section_apps">Apps</string>
     <string name="apps_include_new">Include newly installed apps</string>
     <string name="apps_include_new_detail">Automatically switch on apps installed in the future, in every profile</string>
@@ -61,7 +84,19 @@
 
     <string name="message_identity_exported">Identity exported</string>
     <string name="message_identity_imported">Identity imported</string>
+    <string name="message_keys_exported">Keys exported</string>
+    <plurals name="message_keys_imported">
+        <item quantity="one">Imported %d key</item>
+        <item quantity="other">Imported %d keys</item>
+    </plurals>
+    <plurals name="message_keys_imported_replaced">
+        <item quantity="one">Imported %1$d key (%2$d replaced)</item>
+        <item quantity="other">Imported %1$d keys (%2$d replaced)</item>
+    </plurals>
     <string name="error_not_identity">This file is not a SoftKeystore identity</string>
+    <string name="error_not_keys_file">This file is not a SoftKeystore keys backup</string>
+    <string name="error_keys_empty">This file contains no keys</string>
+    <string name="error_keys_not_for_app">This file has no keys for %1$s</string>
     <string name="error_identity_keys_exist">Can’t import: this phone already has software keys, and they would become unreadable</string>
     <string name="error_command">Failed: %1$s</string>
 </resources>
