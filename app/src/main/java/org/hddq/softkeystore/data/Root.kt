@@ -214,7 +214,7 @@ object Root {
             val b64 = Base64.encodeToString(fileBytes, Base64.DEFAULT).trimEnd('\n')
             val pkgArgs = packages.joinToString(" ")
             val script = listOf(
-                "(T=/data/local/tmp/sks-keys-${'$'}${'$'}; base64 -d <<'SKS_KEYS_EOF' > ${'$'}T",
+                "(umask 077; T=/data/local/tmp/sks-keys-${'$'}${'$'}; base64 -d <<'SKS_KEYS_EOF' > ${'$'}T",
                 b64,
                 "SKS_KEYS_EOF",
                 "r=${'$'}?; [ ${'$'}r -eq 0 ] && { $CLI import --user $user ${'$'}T $pkgArgs 2>&1; r=${'$'}?; }; rm -f ${'$'}T; exit ${'$'}r)"

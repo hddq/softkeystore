@@ -779,10 +779,10 @@ private fun AppKeysSheet(
     onImport: (Int) -> Unit
 ) {
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-    var selectedProfile by rememberSaveable(app.packageName) {
-        mutableStateOf(if (currentUser in app.profiles) currentUser else app.profiles.firstOrNull() ?: currentUser)
-    }
-    val profileKeys = app.keysByProfile[selectedProfile]
+    val defaultProfile = if (currentUser in app.profiles) currentUser else app.profiles.firstOrNull() ?: currentUser
+    var selectedProfile by rememberSaveable(app.packageName) { mutableStateOf(defaultProfile) }
+    val effectiveProfile = if (selectedProfile in app.profiles) selectedProfile else defaultProfile
+    val profileKeys = app.keysByProfile[effectiveProfile]
     val canExport = (profileKeys?.software ?: 0) > 0
 
     ModalBottomSheet(
@@ -824,7 +824,7 @@ private fun AppKeysSheet(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     app.profiles.forEach { user ->
                         FilterChip(
-                            selected = selectedProfile == user,
+                            selected = effectiveProfile == user,
                             onClick = { selectedProfile = user },
                             label = { Text(stringResource(R.string.app_keys_profile, user)) }
                         )
@@ -840,7 +840,7 @@ private fun AppKeysSheet(
             Spacer(Modifier.height(12.dp))
             ExpressiveCardGroup {
                 SegmentedListItem(
-                    onClick = { onExport(selectedProfile) },
+                    onClick = { onExport(effectiveProfile) },
                     enabled = canExport && !busy,
                     shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
                     verticalAlignment = Alignment.CenterVertically,
@@ -858,7 +858,7 @@ private fun AppKeysSheet(
                     content = { Text(stringResource(R.string.app_keys_export)) }
                 )
                 SegmentedListItem(
-                    onClick = { onImport(selectedProfile) },
+                    onClick = { onImport(effectiveProfile) },
                     enabled = !busy,
                     shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
                     verticalAlignment = Alignment.CenterVertically,
