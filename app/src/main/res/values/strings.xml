@@ -24,6 +24,7 @@
     <string name="section_identity">Identity</string>
     <string name="identity_fingerprint">Fingerprint</string>
     <string name="identity_fingerprint_none">Not created yet</string>
+    <string name="identity_fingerprint_unavailable">Unavailable</string>
     <string name="identity_fingerprint_copy">Copy fingerprint</string>
     <string name="identity_export">Export identity</string>
     <string name="identity_export_detail">Back up the key that opens every software key</string>

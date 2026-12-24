@@ -107,6 +107,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.hddq.softkeystore.R
+import org.hddq.softkeystore.data.IdentityFingerprint
 import org.hddq.softkeystore.data.KeyCounts
 import org.hddq.softkeystore.data.ModuleState
 import org.hddq.softkeystore.ui.components.ExpressiveCardGroup
@@ -456,7 +457,7 @@ private fun ModuleSection(module: ModuleState?, modifier: Modifier = Modifier) {
 
 @Composable
 private fun IdentitySection(
-    fingerprint: String?,
+    fingerprint: IdentityFingerprint?,
     enabled: Boolean,
     busy: Boolean,
     onCopyFingerprint: (String) -> Unit,
@@ -464,7 +465,13 @@ private fun IdentitySection(
     onImport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val formatted = fingerprint?.let(::formatFingerprint)
+    val formatted = (fingerprint as? IdentityFingerprint.Present)?.hex?.let(::formatFingerprint)
+    val detail = when (fingerprint) {
+        is IdentityFingerprint.Present -> formatted
+        IdentityFingerprint.NotCreated -> stringResource(R.string.identity_fingerprint_none)
+        IdentityFingerprint.Unavailable -> stringResource(R.string.identity_fingerprint_unavailable)
+        null -> null
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         ExpressiveSectionHeader(title = stringResource(R.string.section_identity))
         ExpressiveCardGroup {
@@ -490,7 +497,7 @@ private fun IdentitySection(
                     verticalAlignment = Alignment.CenterVertically,
                     colors = expressiveListItemColors(),
                     leadingContent = { Icon(Icons.Outlined.Fingerprint, contentDescription = null) },
-                    supportingContent = { Text(stringResource(R.string.identity_fingerprint_none)) },
+                    supportingContent = detail?.let { { Text(it) } },
                     content = { Text(stringResource(R.string.identity_fingerprint)) }
                 )
             }

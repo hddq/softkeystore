@@ -1,6 +1,7 @@
 package org.hddq.softkeystore.data
 
 import android.util.Base64
+import android.util.Log
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,15 @@ sealed interface ModuleState {
 data class KeyCounts(val software: Int, val hardware: Int)
 
 data class KeysImportResult(val imported: Int, val replaced: Int)
+
+/** State of the installed identity's fingerprint. */
+sealed interface IdentityFingerprint {
+    data class Present(val hex: String) : IdentityFingerprint
+    /** Confirmed that no identity file exists yet. */
+    data object NotCreated : IdentityFingerprint
+    /** Fingerprint could not be read (older module CLI, malformed file, or error). */
+    data object Unavailable : IdentityFingerprint
+}
 
 /** Thrown when a root command fails; [message] is what the command printed. */
 class RootCommandException(message: String) : Exception(message)
@@ -168,13 +178,18 @@ object Root {
         }.toMap()
     }
 
-    /** SHA-256 hex digest of the installed identity, or null if none exists yet. */
-    suspend fun identityFingerprint(): String? = withContext(Dispatchers.IO) {
+    /** SHA-256 fingerprint of the installed identity. */
+    suspend fun identityFingerprint(): IdentityFingerprint = withContext(Dispatchers.IO) {
         try {
-            run("$CLI identity fingerprint").firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            val hex = run("$CLI identity fingerprint").firstOrNull()?.trim().orEmpty()
+            if (hex.isNotEmpty()) IdentityFingerprint.Present(hex) else IdentityFingerprint.Unavailable
         } catch (e: RootCommandException) {
-            val msg = e.message.orEmpty()
-            if ("no identity yet" in msg || "usage: identity" in msg) null else throw e
+            if ("no identity yet" in e.message.orEmpty()) {
+                IdentityFingerprint.NotCreated
+            } else {
+                Log.w("softkeystore", "identity fingerprint unavailable: ${e.message}")
+                IdentityFingerprint.Unavailable
+            }
         }
     }
 
