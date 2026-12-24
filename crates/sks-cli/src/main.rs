@@ -24,6 +24,9 @@ usage: softkeystore <command> [args]
   identity import <file> [--force]
       Install a backed-up identity and restart keystore2. Refused while any
       software key exists, since those keys would become unreadable.
+  identity fingerprint
+      Print the SHA-256 fingerprint of the current identity, without creating
+      one if none exists yet.
 
 --user N selects the Android user (default 0).
 ";
@@ -92,7 +95,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             match args.as_slice() {
                 [sub, file] if sub == "export" => identity::export(file),
                 [sub, file] if sub == "import" => identity::import(file, force),
-                _ => Err("usage: identity (export|import) <file>".into()),
+                [sub] if sub == "fingerprint" => {
+                    println!("{}", identity::fingerprint()?);
+                    Ok(())
+                }
+                _ => Err("usage: identity (export <file> | import <file> [--force] | fingerprint)".into()),
             }
         }
         "help" | "--help" | "-h" => {

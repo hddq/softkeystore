@@ -168,6 +168,16 @@ object Root {
         }.toMap()
     }
 
+    /** SHA-256 hex digest of the installed identity, or null if none exists yet. */
+    suspend fun identityFingerprint(): String? = withContext(Dispatchers.IO) {
+        try {
+            run("$CLI identity fingerprint").firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: RootCommandException) {
+            val msg = e.message.orEmpty()
+            if ("no identity yet" in msg || "usage: identity" in msg) null else throw e
+        }
+    }
+
     /** The raw identity, created by the module if this phone has none yet. */
     suspend fun exportIdentity(): ByteArray = withContext(Dispatchers.IO) {
         val out = run(

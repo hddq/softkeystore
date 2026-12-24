@@ -2,6 +2,8 @@
 
 package org.hddq.softkeystore.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -41,8 +43,10 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -79,6 +83,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -90,6 +95,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,6 +104,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.hddq.softkeystore.R
 import org.hddq.softkeystore.data.KeyCounts
@@ -113,6 +120,7 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var showExportSheet by rememberSaveable { mutableStateOf(false) }
     var showExportAllKeysSheet by rememberSaveable { mutableStateOf(false) }
     var selectedAppPackage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -216,6 +224,13 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             RootStatus.Granted -> Content(
                 state = state,
                 contentPadding = padding,
+                onCopyFingerprint = { fp ->
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.identity_fingerprint), fp))
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.message_fingerprint_copied))
+                    }
+                },
                 onExport = { showExportSheet = true },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
                 onExportAllKeys = {
@@ -305,6 +320,7 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
 private fun Content(
     state: UiState,
     contentPadding: PaddingValues,
+    onCopyFingerprint: (String) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
     onExportAllKeys: () -> Unit,
@@ -331,8 +347,10 @@ private fun Content(
         }
         item(key = "identity") {
             IdentitySection(
+                fingerprint = state.identityFingerprint,
                 enabled = moduleInstalled && !state.identityBusy,
                 busy = state.identityBusy,
+                onCopyFingerprint = onCopyFingerprint,
                 onExport = onExport,
                 onImport = onImport
             )
@@ -438,19 +456,48 @@ private fun ModuleSection(module: ModuleState?, modifier: Modifier = Modifier) {
 
 @Composable
 private fun IdentitySection(
+    fingerprint: String?,
     enabled: Boolean,
     busy: Boolean,
+    onCopyFingerprint: (String) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val formatted = fingerprint?.let(::formatFingerprint)
     Column(modifier = modifier.fillMaxWidth()) {
         ExpressiveSectionHeader(title = stringResource(R.string.section_identity))
         ExpressiveCardGroup {
+            if (formatted != null) {
+                SegmentedListItem(
+                    onClick = { onCopyFingerprint(formatted) },
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = { Icon(Icons.Outlined.Fingerprint, contentDescription = null) },
+                    trailingContent = {
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = stringResource(R.string.identity_fingerprint_copy)
+                        )
+                    },
+                    supportingContent = { Text(formatted, fontFamily = FontFamily.Monospace) },
+                    content = { Text(stringResource(R.string.identity_fingerprint)) }
+                )
+            } else {
+                SegmentedListItem(
+                    shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3),
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = expressiveListItemColors(),
+                    leadingContent = { Icon(Icons.Outlined.Fingerprint, contentDescription = null) },
+                    supportingContent = { Text(stringResource(R.string.identity_fingerprint_none)) },
+                    content = { Text(stringResource(R.string.identity_fingerprint)) }
+                )
+            }
             SegmentedListItem(
                 onClick = onExport,
                 enabled = enabled,
-                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 2),
+                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3),
                 verticalAlignment = Alignment.CenterVertically,
                 colors = expressiveListItemColors(),
                 leadingContent = { Icon(Icons.Outlined.Upload, contentDescription = null) },
@@ -463,7 +510,7 @@ private fun IdentitySection(
             SegmentedListItem(
                 onClick = onImport,
                 enabled = enabled,
-                shapes = ListItemDefaults.segmentedShapes(index = 1, count = 2),
+                shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3),
                 verticalAlignment = Alignment.CenterVertically,
                 colors = expressiveListItemColors(),
                 leadingContent = { Icon(Icons.Outlined.Download, contentDescription = null) },
@@ -474,6 +521,9 @@ private fun IdentitySection(
         ExpressiveInfoFooter(text = stringResource(R.string.identity_footer))
     }
 }
+
+private fun formatFingerprint(hex: String): String =
+    hex.take(16).uppercase().chunked(4).joinToString("-")
 
 @Composable
 private fun KeysSection(
