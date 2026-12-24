@@ -75,7 +75,9 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
 
       - name: Build
-        run: nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
+        run: |
+          nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
+          nix develop --command ./scripts/build.sh x86_64 -p sks-keystore -p sks-cli
 
       - name: Build companion app
         env:

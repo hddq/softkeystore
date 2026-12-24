@@ -35,7 +35,7 @@ Keys kept in software are less protected than keys in the secure hardware. Read 
 
 ## 📥 Install
 
-**Requirements:** a rooted phone, Android 12 or newer, arm64. Tested with [Magisk](https://github.com/topjohnwu/Magisk); KernelSU and other root managers should work too.
+**Requirements:** a rooted phone, Android 12 or newer, arm64 or x86_64. Tested with [Magisk](https://github.com/topjohnwu/Magisk); KernelSU and other root managers should work too.
 
 1. Download the latest `softkeystore-*.zip` from [Releases](https://github.com/hddq/softkeystore/releases).
 2. Install it in your root manager (in Magisk: Modules → Install from storage), then reboot.
