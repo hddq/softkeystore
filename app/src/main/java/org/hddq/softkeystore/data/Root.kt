@@ -142,7 +142,9 @@ object Root {
         val wanted = packages.filter(PackagePolicy::isValidPackageName).toSet()
         if (wanted.isEmpty()) return@withContext emptyMap()
         val users = mutableMapOf<String, MutableSet<Int>>()
-        run("for u in $(${USERS}); do cmd package list packages --user \$u | sed \"s/^package:/\$u /\"; done")
+        run(
+            "(for u in \$(${USERS}); do out=\$(cmd package list packages --user \$u) || exit \$?; if [ -n \"\$out\" ]; then printf '%s\\n' \"\$out\" | sed \"s/^package:/\$u /\"; fi; done)"
+        )
             .forEach { line ->
                 val (user, pkg) = line.trim().split(' ').takeIf { it.size == 2 } ?: return@forEach
                 if (pkg in wanted) {
