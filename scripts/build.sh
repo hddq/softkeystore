@@ -10,7 +10,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 API=31
 case $ABI in
   arm64-v8a) T=aarch64-linux-android ;;
-  *) echo "unsupported ABI $ABI (arm64-v8a only)" >&2; exit 1 ;;
+  x86_64) T=x86_64-linux-android ;;
+  *) echo "unsupported ABI $ABI (arm64-v8a, x86_64 only)" >&2; exit 1 ;;
 esac
 U=$(echo "$T" | tr '[:lower:]-' '[:upper:]_')   # AARCH64_LINUX_ANDROID
 L=$(echo "$T" | tr '-' '_')                      # aarch64_linux_android

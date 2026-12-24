@@ -20,6 +20,7 @@ case $MODE in flash|push) shift ;; *) sed -n '2,14p' "$0" >&2; exit 2 ;; esac
 cd "$ROOT"
 if [ "${SKS_SKIP_BUILD:-}" != 1 ]; then
   ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
+  ./scripts/build.sh x86_64 -p sks-keystore -p sks-cli
   ./gradlew --no-daemon -q :app:assembleDebug
   rm -f out/softkeystore-*.zip
   ./scripts/package.sh out
@@ -59,9 +60,14 @@ rm -rf $S; mkdir -p $S; unzip -o -q $Z -d $S
 # The module's files, in place. sepolicy rules only add up: one removed here
 # stays live until a reboot.
 cp $S/module.prop $S/common.sh $S/service.sh $S/post-fs-data.sh $S/sepolicy.rule $S/softkeystore.apk $M/
-cp $S/lib/libsks_keystore.so $M/lib/
-cp $S/bin/sks-inject $M/bin/
-cp $S/system/bin/softkeystore $M/system/bin/softkeystore
+case "$(getprop ro.product.cpu.abi)" in
+  arm64-v8a) ARCH=arm64 ;;
+  x86_64) ARCH=x64 ;;
+  *) echo "unsupported ABI: $(getprop ro.product.cpu.abi)"; exit 1 ;;
+esac
+cp $S/arch/$ARCH/libsks_keystore.so $M/lib/
+cp $S/arch/$ARCH/sks-inject $M/bin/
+cp $S/arch/$ARCH/softkeystore $M/system/bin/softkeystore
 chmod 0755 $M/bin/sks-inject $M/system/bin/softkeystore
 if command -v magiskpolicy >/dev/null; then magiskpolicy --live --apply $M/sepolicy.rule
 elif command -v ksud >/dev/null; then ksud sepolicy apply $M/sepolicy.rule

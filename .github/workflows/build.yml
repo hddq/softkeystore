@@ -38,7 +38,9 @@ jobs:
           key: cargo-${{ hashFiles('Cargo.lock') }}
 
       - name: Build
-        run: nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
+        run: |
+          nix develop --command ./scripts/build.sh arm64-v8a -p sks-keystore -p sks-cli
+          nix develop --command ./scripts/build.sh x86_64 -p sks-keystore -p sks-cli
 
       - name: Build companion app
         run: nix develop --command ./gradlew --no-daemon :app:assembleDebug
