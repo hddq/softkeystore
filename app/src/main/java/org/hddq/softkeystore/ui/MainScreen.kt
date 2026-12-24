@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -576,12 +577,17 @@ private fun AppRow(
         leadingContent = { AppIcon(app.packageName, app.apkPath) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(8.dp))
                 VerticalDivider(
-                    modifier = Modifier
-                        .height(28.dp)
-                        .padding(end = 12.dp),
+                    modifier = Modifier.height(28.dp),
                     color = MaterialTheme.colorScheme.outlineVariant
                 )
+                Spacer(Modifier.width(12.dp))
                 Switch(
                     checked = app.enabled,
                     onCheckedChange = onToggle,
