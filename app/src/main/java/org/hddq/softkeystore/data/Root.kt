@@ -1,6 +1,7 @@
 package org.hddq.softkeystore.data
 
 import android.util.Base64
+import android.util.Log
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,15 @@ sealed interface ModuleState {
 data class KeyCounts(val software: Int, val hardware: Int)
 
 data class KeysImportResult(val imported: Int, val replaced: Int)
+
+/** State of the installed identity's fingerprint. */
+sealed interface IdentityFingerprint {
+    data class Present(val hex: String) : IdentityFingerprint
+    /** Confirmed that no identity file exists yet. */
+    data object NotCreated : IdentityFingerprint
+    /** Fingerprint could not be read (older module CLI, malformed file, or error). */
+    data object Unavailable : IdentityFingerprint
+}
 
 /** Thrown when a root command fails; [message] is what the command printed. */
 class RootCommandException(message: String) : Exception(message)
@@ -166,6 +176,21 @@ object Root {
                 .firstOrNull { it.endsWith("/base.apk") }
                 ?.let { pkg to it }
         }.toMap()
+    }
+
+    /** SHA-256 fingerprint of the installed identity. */
+    suspend fun identityFingerprint(): IdentityFingerprint = withContext(Dispatchers.IO) {
+        try {
+            val hex = run("$CLI identity fingerprint").firstOrNull()?.trim().orEmpty()
+            if (hex.isNotEmpty()) IdentityFingerprint.Present(hex) else IdentityFingerprint.Unavailable
+        } catch (e: RootCommandException) {
+            if ("no identity yet" in e.message.orEmpty()) {
+                IdentityFingerprint.NotCreated
+            } else {
+                Log.w("softkeystore", "identity fingerprint unavailable: ${e.message}")
+                IdentityFingerprint.Unavailable
+            }
+        }
     }
 
     /** The raw identity, created by the module if this phone has none yet. */

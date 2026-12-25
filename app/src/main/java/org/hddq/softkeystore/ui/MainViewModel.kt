@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.hddq.softkeystore.R
 import org.hddq.softkeystore.data.IdentityFile
+import org.hddq.softkeystore.data.IdentityFingerprint
 import org.hddq.softkeystore.data.KeyCounts
 import org.hddq.softkeystore.data.KeysFile
 import org.hddq.softkeystore.data.ModuleState
@@ -59,6 +61,8 @@ data class UiState(
     val root: RootStatus = RootStatus.Checking,
     val currentUser: Int = android.os.Process.myUid() / 100_000,
     val module: ModuleState? = null,
+    /** Null while loading. */
+    val identityFingerprint: IdentityFingerprint? = null,
     /** Null while loading. */
     val apps: List<AppItem>? = null,
     val includeNewApps: Boolean = false,
@@ -118,6 +122,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(root = RootStatus.Granted) }
             runCatching {
                 val module = Root.moduleState()
+                val fingerprint = if (module is ModuleState.NotInstalled) {
+                    IdentityFingerprint.Unavailable
+                } else {
+                    runCatching { Root.identityFingerprint() }.getOrElse { e ->
+                        if (e is CancellationException) throw e
+                        Log.w("softkeystore", "identity fingerprint failed", e)
+                        IdentityFingerprint.Unavailable
+                    }
+                }
                 val countsByUser = if (module is ModuleState.NotInstalled) emptyMap() else Root.keyCountsByUser()
                 policyMutex.withLock {
                     val policy = Root.packagePolicy()
@@ -155,6 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update {
                         it.copy(
                             module = module,
+                            identityFingerprint = fingerprint,
                             apps = apps,
                             includeNewApps = policy.includeNewApps,
                             softwareKeyProfiles = softwareKeyProfiles,

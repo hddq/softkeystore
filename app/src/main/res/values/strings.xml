@@ -22,6 +22,10 @@
     <string name="module_warning">Disabling or removing the module makes every software key unreadable. Apps then lose whatever those keys protect.</string>
 
     <string name="section_identity">Identity</string>
+    <string name="identity_fingerprint">Fingerprint</string>
+    <string name="identity_fingerprint_none">Not created yet</string>
+    <string name="identity_fingerprint_unavailable">Unavailable</string>
+    <string name="identity_fingerprint_copy">Copy fingerprint</string>
     <string name="identity_export">Export identity</string>
     <string name="identity_export_detail">Back up the key that opens every software key</string>
     <string name="identity_import">Import identity</string>
@@ -84,6 +88,7 @@
 
     <string name="message_identity_exported">Identity exported</string>
     <string name="message_identity_imported">Identity imported</string>
+    <string name="message_fingerprint_copied">Fingerprint copied</string>
     <string name="message_keys_exported">Keys exported</string>
     <plurals name="message_keys_imported">
         <item quantity="one">Imported %d key</item>
