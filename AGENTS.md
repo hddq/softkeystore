@@ -10,5 +10,5 @@
 - Every new file operation keystore2 does under `/data/misc/keystore/softkeystore` may need a rule in `module/sepolicy.rule`. Denials fail silently and new keys quietly go to hardware; test on a phone with no identity yet, because the `softkeystore` command (running as root) creates it otherwise.
 - libsu's root shell is shared: never `exit` in a script (run it in `( … )`), and stderr is dropped unless you pass both lists to `.to(out, err)`.
 - The module zip must stay byte-identical for the same commit: no timestamps, build paths or other per-build data in it.
-- A push to `main` that changes `version.properties` or `CHANGELOG.md` publishes a release once `CHANGELOG.md` has a section for that version. Never bump either unless asked.
+- A push to `master` that changes `version.properties` or `CHANGELOG.md` publishes a release once `CHANGELOG.md` has a section for that version. Never bump either unless asked.
 - `third_party/` is vendored: document every change to it in `third_party/UPSTREAM.md`.

@@ -1,13 +1,13 @@
 name: auto-tag
 
-# A push to main that changes version.properties or CHANGELOG.md tags
+# A push to master that changes version.properties or CHANGELOG.md tags
 # v<version> and starts the release, once CHANGELOG.md has a section for that
 # version. Tags pushed with the workflow token start no workflows, hence the
 # explicit dispatch.
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths: [version.properties, CHANGELOG.md]
 
 permissions:
