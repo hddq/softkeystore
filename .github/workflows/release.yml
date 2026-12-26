@@ -2,8 +2,8 @@ name: release
 
 # Builds and publishes v<version> from its tag: the module zip with the
 # companion app signed by the release key, SHA256SUMS, and the CHANGELOG.md
-# section as release notes. Stable releases also update update.json on main,
-# which root managers poll for module updates.
+# section as release notes. Stable releases also trigger ota.hddq.org to
+# refresh update.json, which root managers poll for module updates.
 
 on:
   push:
@@ -115,30 +115,19 @@ jobs:
             ${{ steps.package.outputs.zip }}
             out/SHA256SUMS.txt
 
-      # Root managers offer an update when update.json names a higher
+      # Root managers offer an update when ota.hddq.org serves a higher
       # versionCode. Pre-releases never go there.
-      - name: Point update.json at this release
+      - name: Trigger ota.hddq.org update
         if: steps.version.outputs.prerelease == 'false'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-          CODE: ${{ steps.version.outputs.code }}
-          ZIP: ${{ steps.package.outputs.name }}
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.OTA_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
-          git fetch origin main
-          git checkout -B main origin/main
-          REPO="https://github.com/${GITHUB_REPOSITORY}"
-          cat > update.json <<EOF
-          {
-            "version": "$VERSION",
-            "versionCode": $CODE,
-            "zipUrl": "$REPO/releases/download/$TAG/$ZIP",
-            "changelog": "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/CHANGELOG.md"
-          }
-          EOF
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update.json
-          git commit -m "chore(release): point update.json at $TAG"
-          git push origin main
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Repository secret OTA_DISPATCH_TOKEN is not set."
+            exit 1
+          fi
+          gh api repos/hddq/ota.hddq.org/dispatches \
+            -f event_type=module-released \
+            -f "client_payload[repo]=${{ github.repository }}" \
+            -f "client_payload[tag]=${{ github.ref_name }}"
