@@ -27,7 +27,7 @@ Some examples:
 - Back up each app's keys together with its data, and the app comes back exactly as it was: logged in, passwords and all.
 - Apps you don't turn on, and keys that need your fingerprint or screen lock, stay in the secure hardware as before.
 
-## ⚠ The trade-off
+## ⚠️ The trade-off
 
 Keys kept in software are less protected than keys in the secure hardware. Read this before turning an app on:
 
