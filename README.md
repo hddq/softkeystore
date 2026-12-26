@@ -1,5 +1,7 @@
 # SoftKeystore
 
+[![Downloads](https://img.shields.io/github/downloads/hddq/softkeystore/total)](https://github.com/hddq/softkeystore/releases)
+
 A software stand-in for your phone's secure keystore, so apps that lock their data to your phone can be backed up and restored on another one.
 
 SoftKeystore is a free, open-source root module for Android 12 and newer. You pick the apps; their keys are then kept in software, where your backup can reach them.
