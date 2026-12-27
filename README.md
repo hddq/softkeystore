@@ -54,7 +54,9 @@ Updates appear in your root manager like for any other module.
 
 ### With any other backup app
 
-SoftKeystore works with any backup app, as long as you move the identity and the keys yourself. In a root shell (`su`):
+SoftKeystore works with any backup app, as long as you move the identity and the keys yourself. You can do this in the SoftKeystore app, no command line needed: **Export identity** and **Import identity** are under **Identity**, and **Export all keys** and **Import keys** are under **Keys** (each app also has its own **Export keys** and **Import keys**). Follow the same order as below.
+
+Or, in a root shell (`su`):
 
 **On the old phone**
 
