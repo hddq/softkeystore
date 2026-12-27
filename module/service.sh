@@ -46,9 +46,9 @@ install_app() {
   [ -f "$apk" ] || return 0
   until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
   want=$(sed -n 's/^version=//p' "$MODDIR/module.prop")
-  have=$(dumpsys package org.hddq.softkeystore 2>/dev/null | sed -n 's/^ *versionName=//p' | head -n 1)
-  [ "$have" = "$want" ] && return 0
-  if out=$(pm install -r "$apk" 2>&1); then
+  have=$(dumpsys package "$SELF_PKG" 2>/dev/null | sed -n 's/^ *versionName=//p' | head -n 1)
+  [ "$have" = "$want" ] && [ -n "$(pm path --user 0 "$SELF_PKG" 2>/dev/null)" ] && return 0
+  if out=$(pm install -r --user 0 "$apk" 2>&1); then
     log "installed companion app $want (was ${have:-none})"
     return 0
   fi
@@ -57,8 +57,8 @@ install_app() {
   # replace it; only its root grant has to be given again.
   case $out in
     *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*INSTALL_FAILED_VERSION_DOWNGRADE*)
-      pm uninstall org.hddq.softkeystore >/dev/null 2>&1
-      if out=$(pm install "$apk" 2>&1); then
+      pm uninstall "$SELF_PKG" >/dev/null 2>&1
+      if out=$(pm install --user 0 "$apk" 2>&1); then
         log "reinstalled companion app $want (was $have, signed or versioned differently)"
         return 0
       fi
