@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -110,6 +114,7 @@ import org.hddq.softkeystore.R
 import org.hddq.softkeystore.data.IdentityFingerprint
 import org.hddq.softkeystore.data.KeyCounts
 import org.hddq.softkeystore.data.ModuleState
+import org.hddq.softkeystore.ui.components.AppSearchBar
 import org.hddq.softkeystore.ui.components.ExpressiveCardGroup
 import org.hddq.softkeystore.ui.components.ExpressiveEmptyState
 import org.hddq.softkeystore.ui.components.ExpressiveInfoFooter
@@ -333,8 +338,20 @@ private fun Content(
 ) {
     val moduleInstalled = state.module != null && state.module != ModuleState.NotInstalled
     val hasSoftwareKeys = state.softwareKeyProfiles.isNotEmpty()
+    val searchState = rememberTextFieldState()
+    val searchQuery = searchState.text.toString().trim()
+    val allApps = state.apps
+    val apps = remember(allApps, searchQuery) {
+        if (allApps == null || searchQuery.isEmpty()) allApps
+        else allApps.filter {
+            it.label.contains(searchQuery, ignoreCase = true) || it.packageName.contains(searchQuery, ignoreCase = true)
+        }
+    }
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .consumeWindowInsets(contentPadding)
+            .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -378,12 +395,23 @@ private fun Content(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
         }
-        val apps = state.apps
+        if (!allApps.isNullOrEmpty()) {
+            item(key = "apps-search") {
+                AppSearchBar(state = searchState, modifier = Modifier.padding(bottom = 12.dp))
+            }
+        }
         when {
             apps == null -> item(key = "apps-loading") {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     LoadingIndicator()
                 }
+            }
+            apps.isEmpty() && searchQuery.isNotEmpty() -> item(key = "apps-search-empty") {
+                ExpressiveEmptyState(
+                    icon = Icons.Outlined.SearchOff,
+                    title = stringResource(R.string.search_apps_empty),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp)
+                )
             }
             apps.isEmpty() -> item(key = "apps-empty") {
                 Text(
